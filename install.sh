@@ -1,71 +1,27 @@
 #!/bin/sh
-# Installs Trackpad Zones by building it on this Mac (so macOS doesn't block it as a
-# download), puts it in ~/Applications and starts it at every login.
+# Installs Trackpad Zones from the latest GitHub release and opens it.
+# A curl download isn't marked as "downloaded from the internet", so macOS doesn't show
+# the "Apple could not verify" warning that a browser download of the same app gets.
 #   curl -fsSL https://raw.githubusercontent.com/abel2932/trackpad-zones/main/install.sh | sh
 set -e
-REPO="abel2932/trackpad-zones"
-ID="com.trackpadzones.agent"
+URL="https://github.com/Abel2932/trackpad-zones/releases/latest/download/TrackpadZones.zip"
 APP="$HOME/Applications/Trackpad Zones.app"
-PLIST="$HOME/Library/LaunchAgents/$ID.plist"
-LOG="$HOME/Library/Logs/trackpad-zones.log"
-
-if ! xcode-select -p >/dev/null 2>&1; then
-    echo "Apple's free Command Line Tools are needed to build Trackpad Zones."
-    echo "A window will open to install them. Run this installer again when that finishes."
-    xcode-select --install 2>/dev/null || true
-    exit 1
-fi
-
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
-# From a cloned repo use the main.swift next to this script; through curl | sh, download it.
-case "$0" in
-    *install.sh) cp "$(dirname "$0")/main.swift" "$WORK/main.swift" ;;
-    *) curl -fsSL "https://raw.githubusercontent.com/$REPO/main/main.swift" -o "$WORK/main.swift" ;;
-esac
+echo "Downloading Trackpad Zones..."
+curl -fsSL "$URL" -o "$WORK/app.zip"
 
-echo "Building Trackpad Zones..."
-swiftc -O "$WORK/main.swift" -o "$WORK/trackpad-zones"
-
-# Replace any earlier install.
-launchctl bootout "gui/$(id -u)/$ID" 2>/dev/null || true
+# Replace an earlier copy, including the older build-from-source version that ran as a launch agent.
+launchctl bootout "gui/$(id -u)/com.trackpadzones.agent" 2>/dev/null || true
+rm -f "$HOME/Library/LaunchAgents/com.trackpadzones.agent.plist"
+pkill -f "Trackpad Zones.app/Contents/MacOS/trackpad-zones" 2>/dev/null || true
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
-cp "$WORK/trackpad-zones" "$APP/Contents/MacOS/trackpad-zones"
-cat > "$APP/Contents/Info.plist" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>CFBundleIdentifier</key><string>$ID</string>
-    <key>CFBundleName</key><string>Trackpad Zones</string>
-    <key>CFBundleExecutable</key><string>trackpad-zones</string>
-    <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.0</string>
-    <key>LSUIElement</key><true/>
-</dict>
-</plist>
-EOF
-codesign --force --sign - "$APP"
-
-cat > "$PLIST" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>Label</key><string>$ID</string>
-    <key>ProgramArguments</key><array><string>$APP/Contents/MacOS/trackpad-zones</string></array>
-    <key>RunAtLoad</key><true/>
-    <key>KeepAlive</key><true/>
-    <key>StandardOutPath</key><string>$LOG</string>
-    <key>StandardErrorPath</key><string>$LOG</string>
-</dict>
-</plist>
-EOF
-launchctl bootstrap "gui/$(id -u)" "$PLIST"
+mkdir -p "$HOME/Applications"
+ditto -x -k "$WORK/app.zip" "$HOME/Applications"
+open "$APP"
 
 echo ""
-echo "Trackpad Zones is installed and starts at every login."
+echo "Trackpad Zones is installed in your Applications folder and starts at every login."
 echo "Last step: in System Settings > Privacy & Security, turn on Trackpad Zones under"
 echo "Accessibility and Input Monitoring. It starts working as soon as you do."

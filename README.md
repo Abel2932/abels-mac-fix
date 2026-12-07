@@ -15,28 +15,40 @@ With 3 windows, the one you're using goes full height on the right, and clicking
 
 ## Install
 
-Paste this into Terminal:
+Works on macOS 13 Ventura or later, on Apple Silicon and Intel Macs.
+
+### Download
+
+1. Download **[TrackpadZones.zip](https://github.com/Abel2932/trackpad-zones/releases/latest/download/TrackpadZones.zip)** and open it to unzip.
+2. Drag **Trackpad Zones** into your **Applications** folder, then open it.
+3. macOS says it can't verify the app, because it isn't notarized by Apple. Click **Done**, then go to
+   **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. You only do this once.
+
+### Or with one Terminal command (no warning)
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/abel2932/trackpad-zones/main/install.sh | sh
 ```
 
-It builds the app on your Mac, so macOS doesn't block it as a download. If Apple's free
-Command Line Tools aren't installed, a window opens to install them; run the command again after.
+### Then allow it
 
-Then open **System Settings → Privacy & Security** and turn on **Trackpad Zones** under:
+Open **System Settings → Privacy & Security** and turn on **Trackpad Zones** under:
 - **Accessibility**, to change brightness, volume and backlight, and to move windows
 - **Input Monitoring**, for the Option + Right Shift shortcut
 
-It starts working as soon as you do, and starts by itself at every login.
+It starts working as soon as you do. It runs in the background with no window or menu bar icon,
+and adds itself to **Login Items** so it starts at every login.
 
-Reinstalling or updating builds a new copy, so macOS asks for both permissions again.
+Updating to a new version asks for both permissions again.
 
 ## Uninstall
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/abel2932/trackpad-zones/main/uninstall.sh | sh
 ```
+
+Or: turn Trackpad Zones off in **System Settings → General → Login Items**, quit it in
+**Activity Monitor**, and drag it from Applications to the Trash.
 
 ## Notes
 

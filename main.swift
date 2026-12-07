@@ -5,6 +5,7 @@
 // Reads raw touches from Apple's private MultitouchSupport framework and sends
 // the same media-key events the F-keys send, so the normal on-screen HUD appears.
 import AppKit
+import ServiceManagement
 
 // ---- tuning (normalized trackpad coords: 0..1, y = 0 is the bottom edge) ----
 let edgeWidth: Float = 0.18      // left/right zone width
@@ -226,6 +227,15 @@ let touchStride = 96, xOffset = 32, yOffset = 36
 var tracker = Tracker()
 var tracking = false
 
+// Opened as Trackpad Zones.app: log to a file, keep one copy running, and start at login.
+if Bundle.main.bundleURL.pathExtension == "app" {
+    if isatty(STDOUT_FILENO) == 0 { freopen(NSHomeDirectory() + "/Library/Logs/trackpad-zones.log", "a", stdout) }
+    if CommandLine.arguments.contains("--unregister") { try? SMAppService.mainApp.unregister(); exit(0) }
+    let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
+        .filter { $0.processIdentifier != getpid() }
+    if !others.isEmpty { print("Trackpad Zones is already running"); exit(0) }
+    do { try SMAppService.mainApp.register() } catch { print("Could not add to Login Items: \(error)") }
+}
 setvbuf(stdout, nil, _IOLBF, 0)  // print lines immediately, even when not in a terminal
 let debug = CommandLine.arguments.contains("--debug")
 var lastDebug = Date.distantPast
