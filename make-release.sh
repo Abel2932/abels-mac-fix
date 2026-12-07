@@ -14,7 +14,7 @@ swiftc -O -target arm64-apple-macos13.0 main.swift -o "$OUT/arm64"
 swiftc -O -target x86_64-apple-macos13.0 main.swift -o "$OUT/x86_64"
 lipo -create "$OUT/arm64" "$OUT/x86_64" -output "$APP/Contents/MacOS/trackpad-zones"
 sed "s/__VERSION__/$VERSION/g" app-Info.plist > "$APP/Contents/Info.plist"
-codesign --force --sign - "$APP"
+codesign --force --sign - --options runtime "$APP"  # hardened runtime: blocks code injection
 ditto -c -k --keepParent "$APP" "$OUT/TrackpadZones.zip"
 
 if [ "$2" = "--local" ]; then echo "$OUT/TrackpadZones.zip"; exit 0; fi
