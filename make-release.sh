@@ -13,7 +13,7 @@ mkdir -p "$APP/Contents/MacOS"
 swiftc -O -target arm64-apple-macos13.0 main.swift -o "$OUT/arm64"
 swiftc -O -target x86_64-apple-macos13.0 main.swift -o "$OUT/x86_64"
 lipo -create "$OUT/arm64" "$OUT/x86_64" -output "$APP/Contents/MacOS/trackpad-zones"
-sed "s/__VERSION__/$VERSION/g" Info.plist > "$APP/Contents/Info.plist"
+sed "s/__VERSION__/$VERSION/g" app-Info.plist > "$APP/Contents/Info.plist"
 codesign --force --sign - "$APP"
 ditto -c -k --keepParent "$APP" "$OUT/TrackpadZones.zip"
 
