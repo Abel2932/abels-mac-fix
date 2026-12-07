@@ -1,0 +1,283 @@
+// Hold Option and slide one finger on the trackpad:
+//   left edge up/down   -> screen brightness
+//   right edge up/down  -> volume
+//   bottom middle L/R   -> keyboard backlight
+// Reads raw touches from Apple's private MultitouchSupport framework and sends
+// the same media-key events the F-keys send, so the normal on-screen HUD appears.
+import AppKit
+
+// ---- tuning (normalized trackpad coords: 0..1, y = 0 is the bottom edge) ----
+let edgeWidth: Float = 0.18      // left/right zone width
+let bottomHeight: Float = 0.22   // bottom zone height
+let stepDistance: Float = 0.05   // finger travel per one brightness/volume step
+
+// Media key codes from IOKit's ev_keymap.h
+let SOUND_UP: Int32 = 0, SOUND_DOWN: Int32 = 1
+let BRIGHTNESS_UP: Int32 = 2, BRIGHTNESS_DOWN: Int32 = 3
+let ILLUMINATION_UP: Int32 = 21, ILLUMINATION_DOWN: Int32 = 22
+
+enum Zone { case left, right, bottom, none }
+
+func zoneAt(x: Float, y: Float) -> Zone {
+    if x < edgeWidth { return .left }
+    if x > 1 - edgeWidth { return .right }
+    if y < bottomHeight { return .bottom }
+    return .none
+}
+
+// One step per `stepDistance` of travel; returns key codes to send for this move.
+struct Tracker {
+    var zone: Zone = .none
+    var anchor: Float = 0   // position where the last step was taken
+
+    mutating func begin(x: Float, y: Float) {
+        zone = zoneAt(x: x, y: y)
+        anchor = zone == .bottom ? x : y
+    }
+
+    mutating func move(x: Float, y: Float) -> [Int32] {
+        let pos = zone == .bottom ? x : y
+        var keys: [Int32] = []
+        while pos - anchor >= stepDistance { anchor += stepDistance; keys.append(upKey) }
+        while anchor - pos >= stepDistance { anchor -= stepDistance; keys.append(downKey) }
+        return keys
+    }
+
+    var upKey: Int32 {
+        switch zone { case .left: BRIGHTNESS_UP; case .right: SOUND_UP; case .bottom: ILLUMINATION_UP; case .none: -1 }
+    }
+    var downKey: Int32 {
+        switch zone { case .left: BRIGHTNESS_DOWN; case .right: SOUND_DOWN; case .bottom: ILLUMINATION_DOWN; case .none: -1 }
+    }
+}
+
+func pressMediaKey(_ key: Int32) {
+    guard key >= 0 else { return }
+    for down in [true, false] {
+        let flags = NSEvent.ModifierFlags(rawValue: down ? 0xa00 : 0xb00)
+        let data1 = Int((key << 16) | (down ? 0xa00 : 0xb00))
+        NSEvent.otherEvent(with: .systemDefined, location: .zero, modifierFlags: flags,
+                           timestamp: 0, windowNumber: 0, context: nil,
+                           subtype: 8, data1: data1, data2: -1)?
+            .cgEvent?.post(tap: .cghidEventTap)
+    }
+}
+
+// ---- window tiling: Option + Right Shift tiles every window, again restores them ----
+// Grid of `count` equal cells filling `area` (top-left origin, the Accessibility coordinate system).
+func gridLayout(count: Int, area: CGRect) -> [CGRect] {
+    guard count > 0 else { return [] }
+    if count == 3 {  // two stacked on the left, the last (focused) one full height on the right
+        let w = area.width / 2, h = area.height / 2
+        return [CGRect(x: area.minX, y: area.minY, width: w, height: h),
+                CGRect(x: area.minX, y: area.minY + h, width: w, height: h),
+                CGRect(x: area.minX + w, y: area.minY, width: w, height: area.height)]
+    }
+    let cols = Int(ceil(sqrt(Double(count))))
+    let rows = Int(ceil(Double(count) / Double(cols)))
+    let w = area.width / CGFloat(cols), h = area.height / CGFloat(rows)
+    return (0..<count).map { i in
+        CGRect(x: area.minX + CGFloat(i % cols) * w, y: area.minY + CGFloat(i / cols) * h, width: w, height: h)
+    }
+}
+
+// Usable screen area (below the menu bar, above the Dock) in Accessibility coordinates.
+func tileArea() -> CGRect {
+    let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+    let vf = NSScreen.main?.visibleFrame ?? .zero
+    return CGRect(x: vf.minX, y: primaryHeight - vf.maxY, width: vf.width, height: vf.height)
+}
+
+// Standard windows of regular apps that are not minimized.
+func movableWindows() -> [AXUIElement] {
+    var result: [AXUIElement] = []
+    for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular && !app.isHidden {
+        var ref: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(AXUIElementCreateApplication(app.processIdentifier), kAXWindowsAttribute as CFString, &ref) == .success,
+              let windows = ref as? [AXUIElement] else { continue }
+        for w in windows {
+            var subrole: CFTypeRef?, minimized: CFTypeRef?
+            AXUIElementCopyAttributeValue(w, kAXSubroleAttribute as CFString, &subrole)
+            AXUIElementCopyAttributeValue(w, kAXMinimizedAttribute as CFString, &minimized)
+            if (subrole as? String) == "AXStandardWindow", (minimized as? Bool) != true { result.append(w) }
+        }
+    }
+    return result
+}
+
+func frameOf(_ w: AXUIElement) -> CGRect? {
+    var p: CFTypeRef?, s: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(w, kAXPositionAttribute as CFString, &p) == .success,
+          AXUIElementCopyAttributeValue(w, kAXSizeAttribute as CFString, &s) == .success else { return nil }
+    var pt = CGPoint.zero, sz = CGSize.zero
+    AXValueGetValue(p as! AXValue, .cgPoint, &pt)
+    AXValueGetValue(s as! AXValue, .cgSize, &sz)
+    return CGRect(origin: pt, size: sz)
+}
+
+func setFrame(_ w: AXUIElement, _ r: CGRect) {
+    var pt = r.origin, sz = r.size
+    // Size, position, then size again: some apps refuse a size until they have moved.
+    AXUIElementSetAttributeValue(w, kAXSizeAttribute as CFString, AXValueCreate(.cgSize, &sz)!)
+    AXUIElementSetAttributeValue(w, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &pt)!)
+    AXUIElementSetAttributeValue(w, kAXSizeAttribute as CFString, AXValueCreate(.cgSize, &sz)!)
+}
+
+var savedFrames: [(window: AXUIElement, frame: CGRect)] = []
+var tiled = false
+
+func focusedWindow() -> AXUIElement? {
+    guard let front = NSWorkspace.shared.frontmostApplication else { return nil }
+    var ref: CFTypeRef?
+    AXUIElementCopyAttributeValue(AXUIElementCreateApplication(front.processIdentifier), kAXFocusedWindowAttribute as CFString, &ref)
+    return ref.map { $0 as! AXUIElement }
+}
+
+// Move the window you're using to the end of the list, so it gets the big right-hand cell.
+// Returns true if the order changed.
+@discardableResult func focusedLast() -> Bool {
+    guard let f = focusedWindow(), let i = savedFrames.firstIndex(where: { CFEqual($0.window, f) }),
+          i != savedFrames.count - 1 else { return false }
+    savedFrames.append(savedFrames.remove(at: i))
+    return true
+}
+
+func applyTiles() {
+    for (s, cell) in zip(savedFrames, gridLayout(count: savedFrames.count, area: tileArea())) { setFrame(s.window, cell) }
+}
+
+var focusTimer: Timer?
+
+func toggleTiling() {
+    if tiled {
+        focusTimer?.invalidate(); focusTimer = nil
+        for s in savedFrames { setFrame(s.window, s.frame) }
+        savedFrames = []; tiled = false
+        print("restored windows")
+    } else {
+        savedFrames = movableWindows().compactMap { w in frameOf(w).map { (window: w, frame: $0) } }
+        focusedLast()
+        applyTiles()
+        tiled = true
+        // With 3 windows, whichever one you click into swaps into the big right-hand spot.
+        if savedFrames.count == 3 {
+            focusTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { _ in
+                if focusedLast() { applyTiles() }
+            }
+        }
+        print("tiled \(savedFrames.count) windows")
+    }
+}
+
+var rightShiftHeld = false
+var keyTap: CFMachPort?
+let keyCallback: CGEventTapCallBack = { _, type, event, _ in
+    if type == .tapDisabledByTimeout { CGEvent.tapEnable(tap: keyTap!, enable: true); return nil }
+    // Right Shift is keycode 60. Each flagsChanged event is either its press or its release.
+    if type == .flagsChanged, event.getIntegerValueField(.keyboardEventKeycode) == 60 {
+        rightShiftHeld.toggle()
+        if rightShiftHeld, event.flags.contains(.maskAlternate) { DispatchQueue.main.async { toggleTiling() } }
+    }
+    return Unmanaged.passUnretained(event)
+}
+
+// ---- self-check: `trackpad-zones --test` ----
+if CommandLine.arguments.contains("--test") {
+    assert(zoneAt(x: 0.05, y: 0.5) == .left)
+    assert(zoneAt(x: 0.95, y: 0.5) == .right)
+    assert(zoneAt(x: 0.5, y: 0.1) == .bottom)
+    assert(zoneAt(x: 0.5, y: 0.5) == .none)
+    var t = Tracker(); t.begin(x: 0.05, y: 0.2)
+    assert(t.move(x: 0.05, y: 0.31) == [BRIGHTNESS_UP, BRIGHTNESS_UP])
+    assert(t.move(x: 0.05, y: 0.24) == [BRIGHTNESS_DOWN])
+    t.begin(x: 0.5, y: 0.1)
+    assert(t.move(x: 0.39, y: 0.1) == [ILLUMINATION_DOWN, ILLUMINATION_DOWN])
+    t.begin(x: 0.5, y: 0.5)
+    assert(t.move(x: 0.5, y: 0.9).allSatisfy { $0 == -1 })
+    let area = CGRect(x: 0, y: 0, width: 300, height: 200)
+    let three = gridLayout(count: 3, area: area)
+    assert(three.count == 3 && three[0] == CGRect(x: 0, y: 0, width: 150, height: 100))
+    assert(three[1] == CGRect(x: 0, y: 100, width: 150, height: 100))
+    assert(three[2] == CGRect(x: 150, y: 0, width: 150, height: 200))
+    assert(gridLayout(count: 4, area: area)[3] == CGRect(x: 150, y: 100, width: 150, height: 100))
+    assert(gridLayout(count: 0, area: area).isEmpty)
+    assert(gridLayout(count: 9, area: area).allSatisfy { area.contains($0) })
+    print("self-check passed")
+    exit(0)
+}
+
+// ---- MultitouchSupport (private framework, loaded at runtime) ----
+typealias ContactCallback = @convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?, Int32, Double, Int32) -> Int32
+typealias CreateList = @convention(c) () -> Unmanaged<CFArray>
+typealias Register = @convention(c) (UnsafeRawPointer, ContactCallback) -> Void
+typealias Start = @convention(c) (UnsafeRawPointer, Int32) -> Void
+
+guard let mt = dlopen("/System/Library/PrivateFrameworks/MultitouchSupport.framework/MultitouchSupport", RTLD_NOW),
+      let pCreate = dlsym(mt, "MTDeviceCreateList"),
+      let pRegister = dlsym(mt, "MTRegisterContactFrameCallback"),
+      let pStart = dlsym(mt, "MTDeviceStart") else {
+    print("Could not load MultitouchSupport"); exit(1)
+}
+
+// MTTouch is 96 bytes; normalized position x,y are floats at offsets 32 and 36.
+// shortcut: hard-coded private struct layout, re-check if Apple changes it in a future macOS.
+let touchStride = 96, xOffset = 32, yOffset = 36
+
+var tracker = Tracker()
+var tracking = false
+
+setvbuf(stdout, nil, _IOLBF, 0)  // print lines immediately, even when not in a terminal
+let debug = CommandLine.arguments.contains("--debug")
+var lastDebug = Date.distantPast
+
+let callback: ContactCallback = { _, touches, count, _, _ in
+    let optionHeld = CGEventSource.flagsState(.combinedSessionState).contains(.maskAlternate)
+    if debug, count > 0, let t = touches, Date().timeIntervalSince(lastDebug) > 0.25 {
+        lastDebug = Date()
+        let x = t.load(fromByteOffset: xOffset, as: Float.self), y = t.load(fromByteOffset: yOffset, as: Float.self)
+        print(String(format: "fingers=%d option=%@ x=%.2f y=%.2f zone=%@", count, optionHeld ? "yes" : "no", x, y, "\(zoneAt(x: x, y: y))"))
+    }
+    guard optionHeld, count == 1, let t = touches else { tracking = false; return 0 }
+    let x = t.load(fromByteOffset: xOffset, as: Float.self)
+    let y = t.load(fromByteOffset: yOffset, as: Float.self)
+    if !tracking { tracker.begin(x: x, y: y); tracking = true; return 0 }
+    let keys = tracker.move(x: x, y: y)
+    if debug, !keys.isEmpty { print("sending keys \(keys)") }
+    if !keys.isEmpty { DispatchQueue.main.async { keys.forEach(pressMediaKey) } }
+    return 0
+}
+
+// Sending key presses needs Accessibility permission; ask for it if missing.
+let trusted = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+print("Accessibility permission: \(trusted ? "OK" : "MISSING - allow it in System Settings > Privacy & Security > Accessibility")")
+// At login there's no one to restart it, so wait until the permission is granted.
+while !AXIsProcessTrusted() { sleep(2) }
+
+// Watch the keyboard for Option + Right Shift. Needs Input Monitoring permission;
+// keeps retrying so it starts working as soon as that's granted, without a restart.
+let keyMask = CGEventMask(1 << CGEventType.flagsChanged.rawValue)
+func startKeyTap() -> Bool {
+    guard CGPreflightListenEventAccess(),
+          let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly,
+                                      eventsOfInterest: keyMask, callback: keyCallback, userInfo: nil) else { return false }
+    keyTap = tap
+    CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(nil, tap, 0), .commonModes)
+    CGEvent.tapEnable(tap: tap, enable: true)
+    return true
+}
+if !startKeyTap() {
+    CGRequestListenEventAccess()  // shows the Input Monitoring prompt
+    print("Option + Right Shift waiting for Input Monitoring permission (System Settings > Privacy & Security > Input Monitoring)")
+    Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { t in
+        if startKeyTap() { t.invalidate(); print("Option + Right Shift enabled") }
+    }
+}
+
+let devices = unsafeBitCast(pCreate, to: CreateList.self)().takeRetainedValue() as [AnyObject]
+for d in devices {
+    let ptr = UnsafeRawPointer(Unmanaged.passUnretained(d).toOpaque())
+    unsafeBitCast(pRegister, to: Register.self)(ptr, callback)
+    unsafeBitCast(pStart, to: Start.self)(ptr, 0)
+}
+print("trackpad-zones running on \(devices.count) device(s). Hold Option and slide. Ctrl-C to quit.")
+RunLoop.main.run()
