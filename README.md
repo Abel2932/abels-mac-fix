@@ -81,5 +81,5 @@ Or: choose **Quit Abel's Mac Fix** from the menu-bar icon, turn it off in
 
 ## License
 
-Copyright (c) 2026 Abel2932. All rights reserved. You're free to download and use the app. Copying, changing,
-sharing or selling it, or anything made from its code, is not allowed. See [LICENSE](LICENSE).
+Free to use, share and change, as long as you keep the credit to Abel2932, say what you changed, and share it
+under the same terms. **Selling it, or anything made with its code, is not allowed.** See [LICENSE](LICENSE).
