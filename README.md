@@ -78,3 +78,8 @@ Or: choose **Quit Abel's Mac Fix** from the menu-bar icon, turn it off in
 - An app whose volume you've changed plays through Abel's Mac Fix. If Abel's Mac Fix quits, its sound goes back
   to normal straight away.
 - Log file: `~/Library/Logs/abels-mac-fix.log`
+
+## License
+
+Copyright (c) 2026 Abel2932. All rights reserved. You're free to download and use the app. Copying, changing,
+sharing or selling it, or anything made from its code, is not allowed. See [LICENSE](LICENSE).
