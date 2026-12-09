@@ -5,12 +5,15 @@
 // Reads raw touches from Apple's private MultitouchSupport framework and sends
 // the same media-key events the F-keys send, so the normal on-screen HUD appears.
 import AppKit
+import AudioToolbox
 import ServiceManagement
 
-// ---- tuning (normalized trackpad coords: 0..1, y = 0 is the bottom edge) ----
-let edgeWidth: Float = 0.18      // left/right zone width
-let bottomHeight: Float = 0.22   // bottom zone height
-let stepDistance: Float = 0.05   // finger travel per one brightness/volume step
+// ---- tuning, changeable from the menu bar (normalized trackpad coords: 0..1, y = 0 is the bottom edge) ----
+var edgeWidth: Float = 0.18      // left/right zone width
+var bottomHeight: Float = 0.22   // bottom zone height
+var stepDistance: Float = 0.05   // finger travel per one brightness/volume step
+var trackpadOn = true
+var tilingOn = true
 
 // Media key codes from IOKit's ev_keymap.h
 let SOUND_UP: Int32 = 0, SOUND_DOWN: Int32 = 1
@@ -110,9 +113,10 @@ func frameOf(_ w: AXUIElement) -> CGRect? {
     var p: CFTypeRef?, s: CFTypeRef?
     guard AXUIElementCopyAttributeValue(w, kAXPositionAttribute as CFString, &p) == .success,
           AXUIElementCopyAttributeValue(w, kAXSizeAttribute as CFString, &s) == .success else { return nil }
+    // Values come from other apps, so check their type instead of assuming it.
+    guard let p, let s, CFGetTypeID(p) == AXValueGetTypeID(), CFGetTypeID(s) == AXValueGetTypeID() else { return nil }
     var pt = CGPoint.zero, sz = CGSize.zero
-    AXValueGetValue(p as! AXValue, .cgPoint, &pt)
-    AXValueGetValue(s as! AXValue, .cgSize, &sz)
+    guard AXValueGetValue(p as! AXValue, .cgPoint, &pt), AXValueGetValue(s as! AXValue, .cgSize, &sz) else { return nil }
     return CGRect(origin: pt, size: sz)
 }
 
@@ -131,7 +135,8 @@ func focusedWindow() -> AXUIElement? {
     guard let front = NSWorkspace.shared.frontmostApplication else { return nil }
     var ref: CFTypeRef?
     AXUIElementCopyAttributeValue(AXUIElementCreateApplication(front.processIdentifier), kAXFocusedWindowAttribute as CFString, &ref)
-    return ref.map { $0 as! AXUIElement }
+    guard let ref, CFGetTypeID(ref) == AXUIElementGetTypeID() else { return nil }
+    return (ref as! AXUIElement)
 }
 
 // Move the window you're using to the end of the list, so it gets the big right-hand cell.
@@ -177,7 +182,7 @@ let keyCallback: CGEventTapCallBack = { _, type, event, _ in
     // Right Shift is keycode 60. Each flagsChanged event is either its press or its release.
     if type == .flagsChanged, event.getIntegerValueField(.keyboardEventKeycode) == 60 {
         rightShiftHeld.toggle()
-        if rightShiftHeld, event.flags.contains(.maskAlternate) { DispatchQueue.main.async { toggleTiling() } }
+        if rightShiftHeld, tilingOn, event.flags.contains(.maskAlternate) { DispatchQueue.main.async { toggleTiling() } }
     }
     return Unmanaged.passUnretained(event)
 }
@@ -203,6 +208,25 @@ if CommandLine.arguments.contains("--test") {
     assert(gridLayout(count: 4, area: area)[3] == CGRect(x: 150, y: 100, width: 150, height: 100))
     assert(gridLayout(count: 0, area: area).isEmpty)
     assert(gridLayout(count: 9, area: area).allSatisfy { area.contains($0) })
+
+    // Clipboard: newest first, no duplicates, capped.
+    assert(Clipboard.adding("b", to: ["a", "b", "c"]) == ["b", "a", "c"])
+    assert(Clipboard.adding("x", to: (0..<Clipboard.limit).map(String.init)).count == Clipboard.limit)
+    assert(Clipboard.preview("  hi\nthere  ") == "hi there")
+
+    // Audio: a mic channel first, then the 2-channel tap (interleaved L R L R), into 2 mono output buffers.
+    let input = AudioBufferList.allocate(maximumBuffers: 2)
+    let micData: [Float] = [9, 9], tapData: [Float] = [1, 2, 3, 4]
+    let mic = UnsafeMutablePointer<Float>.allocate(capacity: 2); mic.initialize(from: micData, count: 2)
+    let tapBuf = UnsafeMutablePointer<Float>.allocate(capacity: 4); tapBuf.initialize(from: tapData, count: 4)
+    input[0] = AudioBuffer(mNumberChannels: 1, mDataByteSize: 8, mData: mic)
+    input[1] = AudioBuffer(mNumberChannels: 2, mDataByteSize: 16, mData: tapBuf)
+    let output = AudioBufferList.allocate(maximumBuffers: 2)
+    let left = UnsafeMutablePointer<Float>.allocate(capacity: 2), right = UnsafeMutablePointer<Float>.allocate(capacity: 2)
+    output[0] = AudioBuffer(mNumberChannels: 1, mDataByteSize: 8, mData: left)
+    output[1] = AudioBuffer(mNumberChannels: 1, mDataByteSize: 8, mData: right)
+    mixTap(input.unsafePointer, into: output.unsafeMutablePointer, gain: 0.5)
+    assert([left[0], left[1], right[0], right[1]] == [0.5, 1.5, 1, 2])
     print("self-check passed")
     exit(0)
 }
@@ -247,7 +271,7 @@ let callback: ContactCallback = { _, touches, count, _, _ in
         let x = t.load(fromByteOffset: xOffset, as: Float.self), y = t.load(fromByteOffset: yOffset, as: Float.self)
         print(String(format: "fingers=%d option=%@ x=%.2f y=%.2f zone=%@", count, optionHeld ? "yes" : "no", x, y, "\(zoneAt(x: x, y: y))"))
     }
-    guard optionHeld, count == 1, let t = touches else { tracking = false; return 0 }
+    guard trackpadOn, optionHeld, count == 1, let t = touches else { tracking = false; return 0 }
     let x = t.load(fromByteOffset: xOffset, as: Float.self)
     let y = t.load(fromByteOffset: yOffset, as: Float.self)
     if !tracking { tracker.begin(x: x, y: y); tracking = true; return 0 }
@@ -256,12 +280,6 @@ let callback: ContactCallback = { _, touches, count, _, _ in
     if !keys.isEmpty { DispatchQueue.main.async { keys.forEach(pressMediaKey) } }
     return 0
 }
-
-// Sending key presses needs Accessibility permission; ask for it if missing.
-let trusted = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
-print("Accessibility permission: \(trusted ? "OK" : "MISSING - allow it in System Settings > Privacy & Security > Accessibility")")
-// At login there's no one to restart it, so wait until the permission is granted.
-while !AXIsProcessTrusted() { sleep(2) }
 
 // Watch the keyboard for Option + Right Shift. Needs Input Monitoring permission;
 // keeps retrying so it starts working as soon as that's granted, without a restart.
@@ -275,19 +293,47 @@ func startKeyTap() -> Bool {
     CGEvent.tapEnable(tap: tap, enable: true)
     return true
 }
-if !startKeyTap() {
-    CGRequestListenEventAccess()  // shows the Input Monitoring prompt
-    print("Option + Right Shift waiting for Input Monitoring permission (System Settings > Privacy & Security > Input Monitoring)")
-    Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { t in
-        if startKeyTap() { t.invalidate(); print("Option + Right Shift enabled") }
+// The trackpad sliders and Option + Right Shift need Accessibility, so they start once it's granted.
+var mtDevices: [AnyObject] = []
+func startTrackpadAndKeys() {
+    if !startKeyTap() {
+        CGRequestListenEventAccess()  // shows the Input Monitoring prompt
+        print("Option + Right Shift waiting for Input Monitoring permission (System Settings > Privacy & Security > Input Monitoring)")
+        Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { t in
+            if startKeyTap() { t.invalidate(); print("Option + Right Shift enabled") }
+        }
     }
+    mtDevices = unsafeBitCast(pCreate, to: CreateList.self)().takeRetainedValue() as [AnyObject]
+    for d in mtDevices {
+        let ptr = UnsafeRawPointer(Unmanaged.passUnretained(d).toOpaque())
+        unsafeBitCast(pRegister, to: Register.self)(ptr, callback)
+        unsafeBitCast(pStart, to: Start.self)(ptr, 0)
+    }
+    print("trackpad-zones running on \(mtDevices.count) device(s). Hold Option and slide.")
 }
 
-let devices = unsafeBitCast(pCreate, to: CreateList.self)().takeRetainedValue() as [AnyObject]
-for d in devices {
-    let ptr = UnsafeRawPointer(Unmanaged.passUnretained(d).toOpaque())
-    unsafeBitCast(pRegister, to: Register.self)(ptr, callback)
-    unsafeBitCast(pStart, to: Start.self)(ptr, 0)
+// Saved settings from the menu bar.
+edgeWidth = Pref.float("zoneSize", default: edgeWidth)
+bottomHeight = edgeWidth + 0.04
+stepDistance = Pref.float("slideStep", default: stepDistance)
+trackpadOn = Pref.bool("trackpadOn", default: true)
+tilingOn = Pref.bool("tilingOn", default: true)
+
+let trusted = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+print("Accessibility permission: \(trusted ? "OK" : "MISSING - allow it in System Settings > Privacy & Security > Accessibility")")
+
+let app = NSApplication.shared
+app.setActivationPolicy(.accessory)  // menu-bar icon only, no Dock icon
+MenuBar.shared.install()
+Clipboard.shared.start()
+ClipboardWindow.registerShortcut()
+StayAwake.start()
+if #available(macOS 14.2, *) { AppAudio.shared.start() }
+if trusted {
+    startTrackpadAndKeys()
+} else {
+    Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { t in
+        if AXIsProcessTrusted() { t.invalidate(); startTrackpadAndKeys() }
+    }
 }
-print("trackpad-zones running on \(devices.count) device(s). Hold Option and slide. Ctrl-C to quit.")
-RunLoop.main.run()
+app.run()

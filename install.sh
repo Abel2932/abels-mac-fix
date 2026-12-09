@@ -2,9 +2,9 @@
 # Installs Trackpad Zones from the latest GitHub release and opens it.
 # A curl download isn't marked as "downloaded from the internet", so macOS doesn't show
 # the "Apple could not verify" warning that a browser download of the same app gets.
-#   curl -fsSL https://raw.githubusercontent.com/abel2932/trackpad-zones/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/Abel2932/abels-mac-fix/main/install.sh | sh
 set -e
-URL="https://github.com/Abel2932/trackpad-zones/releases/latest/download/TrackpadZones.zip"
+URL="https://github.com/Abel2932/abels-mac-fix/releases/latest/download/TrackpadZones.zip"
 APP="$HOME/Applications/Trackpad Zones.app"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
@@ -25,3 +25,4 @@ echo ""
 echo "Trackpad Zones is installed in your Applications folder and starts at every login."
 echo "Last step: in System Settings > Privacy & Security, turn on Trackpad Zones under"
 echo "Accessibility and Input Monitoring. It starts working as soon as you do."
+echo "Its settings are in the menu-bar icon."

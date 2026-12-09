@@ -3,3 +3,4 @@ trackpad-zones
 .DS_Store
 make-release.sh
 app-Info.plist
+personal-Info.plist
