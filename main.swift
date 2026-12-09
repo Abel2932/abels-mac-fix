@@ -187,7 +187,7 @@ let keyCallback: CGEventTapCallBack = { _, type, event, _ in
     return Unmanaged.passUnretained(event)
 }
 
-// ---- self-check: `trackpad-zones --test` ----
+// ---- self-check: `trackpad-zones --test` (abels-mac-fix in the app) ----
 if CommandLine.arguments.contains("--test") {
     assert(zoneAt(x: 0.05, y: 0.5) == .left)
     assert(zoneAt(x: 0.95, y: 0.5) == .right)
@@ -227,6 +227,17 @@ if CommandLine.arguments.contains("--test") {
     output[1] = AudioBuffer(mNumberChannels: 1, mDataByteSize: 8, mData: right)
     mixTap(input.unsafePointer, into: output.unsafeMutablePointer, gain: 0.5)
     assert([left[0], left[1], right[0], right[1]] == [0.5, 1.5, 1, 2])
+    // Game scroll fix: Shift + wheel that macOS turned sideways goes back to up/down, without Shift.
+    if let e = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2, wheel1: 0, wheel2: 3, wheel3: 0) {
+        e.flags = .maskShift
+        fixShiftScroll(e)
+        assert(!e.flags.contains(.maskShift))
+        assert(e.getIntegerValueField(.scrollWheelEventDeltaAxis1) == 3 && e.getIntegerValueField(.scrollWheelEventDeltaAxis2) == 0)
+    }
+    if let e = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2, wheel1: 2, wheel2: 0, wheel3: 0) {
+        fixShiftScroll(e)  // no Shift: unchanged
+        assert(e.getIntegerValueField(.scrollWheelEventDeltaAxis1) == 2)
+    }
     print("self-check passed")
     exit(0)
 }
@@ -251,13 +262,13 @@ let touchStride = 96, xOffset = 32, yOffset = 36
 var tracker = Tracker()
 var tracking = false
 
-// Opened as Trackpad Zones.app: log to a file, keep one copy running, and start at login.
+// Opened as Abel's Mac Fix.app: log to a file, keep one copy running, and start at login.
 if Bundle.main.bundleURL.pathExtension == "app" {
-    if isatty(STDOUT_FILENO) == 0 { freopen(NSHomeDirectory() + "/Library/Logs/trackpad-zones.log", "a", stdout) }
+    if isatty(STDOUT_FILENO) == 0 { freopen(NSHomeDirectory() + "/Library/Logs/abels-mac-fix.log", "a", stdout) }
     if CommandLine.arguments.contains("--unregister") { try? SMAppService.mainApp.unregister(); exit(0) }
     let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
         .filter { $0.processIdentifier != getpid() }
-    if !others.isEmpty { print("Trackpad Zones is already running"); exit(0) }
+    if !others.isEmpty { print("Abel's Mac Fix is already running"); exit(0) }
     do { try SMAppService.mainApp.register() } catch { print("Could not add to Login Items: \(error)") }
 }
 setvbuf(stdout, nil, _IOLBF, 0)  // print lines immediately, even when not in a terminal
@@ -296,6 +307,7 @@ func startKeyTap() -> Bool {
 // The trackpad sliders and Option + Right Shift need Accessibility, so they start once it's granted.
 var mtDevices: [AnyObject] = []
 func startTrackpadAndKeys() {
+    GameScroll.start()
     if !startKeyTap() {
         CGRequestListenEventAccess()  // shows the Input Monitoring prompt
         print("Option + Right Shift waiting for Input Monitoring permission (System Settings > Privacy & Security > Input Monitoring)")
@@ -309,7 +321,7 @@ func startTrackpadAndKeys() {
         unsafeBitCast(pRegister, to: Register.self)(ptr, callback)
         unsafeBitCast(pStart, to: Start.self)(ptr, 0)
     }
-    print("trackpad-zones running on \(mtDevices.count) device(s). Hold Option and slide.")
+    print("running on \(mtDevices.count) device(s). Hold Option and slide.")
 }
 
 // Saved settings from the menu bar.

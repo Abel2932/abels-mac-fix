@@ -1,7 +1,7 @@
 # Abel's Mac Fix
 
-**Trackpad Zones** is a small menu-bar app for MacBooks that adds the things macOS is missing: trackpad
-sliders, window tiling, a volume slider for every app, clipboard history and a stay-awake switch.
+A small menu-bar app for MacBooks that adds the things macOS is missing: trackpad sliders, window tiling,
+a volume slider for every app, clipboard history, a stay-awake switch and a Shift-scroll fix for games.
 
 ## What it does
 
@@ -23,6 +23,10 @@ go to your headphones while a call stays on the speakers. Needs macOS 14.2 or la
 entry to copy it again. It's kept in memory only (never saved to disk), it skips passwords that password
 managers mark as secret, and **Clear** empties it.
 
+**Game Shift-scroll fix**: macOS turns Shift + mouse wheel into a sideways scroll, so in games where Shift is
+sneak or sprint (like Minecraft) the hotbar scrolls the wrong way while you hold it. While a game is in front,
+the wheel keeps scrolling up and down. Other apps and the trackpad aren't affected.
+
 **Stay awake**: keeps the Mac awake for 30 minutes, 1, 2 or 3 hours, even with the lid closed, so long
 downloads, builds or other jobs keep running. It asks for your password the first time, and turns itself off
 when the time is up, below 20% battery, or when the app quits. Don't put the Mac in a bag while it's on.
@@ -35,8 +39,8 @@ Works on macOS 13 Ventura or later, on Apple Silicon and Intel Macs.
 
 ### Download
 
-1. Download **[TrackpadZones.zip](https://github.com/Abel2932/abels-mac-fix/releases/latest/download/TrackpadZones.zip)** and open it to unzip.
-2. Drag **Trackpad Zones** into your **Applications** folder, then open it.
+1. Download **[AbelsMacFix.zip](https://github.com/Abel2932/abels-mac-fix/releases/latest/download/AbelsMacFix.zip)** and open it to unzip.
+2. Drag **Abel's Mac Fix** into your **Applications** folder, then open it.
 3. macOS says it can't verify the app, because it isn't notarized by Apple. Click **Done**, then go to
    **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. You only do this once.
 
@@ -48,8 +52,8 @@ curl -fsSL https://raw.githubusercontent.com/Abel2932/abels-mac-fix/main/install
 
 ### Then allow it
 
-Open **System Settings → Privacy & Security** and turn on **Trackpad Zones** under:
-- **Accessibility**, to change brightness, volume and backlight, and to move windows
+Open **System Settings → Privacy & Security** and turn on **Abel's Mac Fix** under:
+- **Accessibility**, to change brightness, volume and backlight, move windows and fix Shift-scrolling in games
 - **Input Monitoring**, for the Option + Right Shift shortcut
 - **System Audio Recording** (macOS asks the first time you change an app's volume), so it can turn that
   app's sound up or down. Nothing is recorded or saved.
@@ -64,13 +68,13 @@ Updating to a new version asks for the permissions again.
 curl -fsSL https://raw.githubusercontent.com/Abel2932/abels-mac-fix/main/uninstall.sh | sh
 ```
 
-Or: choose **Quit Trackpad Zones** from the menu-bar icon, turn it off in
+Or: choose **Quit Abel's Mac Fix** from the menu-bar icon, turn it off in
 **System Settings → General → Login Items**, and drag it from Applications to the Trash.
 
 ## Notes
 
 - Reads the trackpad through Apple's private MultitouchSupport framework, so a future macOS update could break it.
 - Window tiling only uses the main screen. Some apps have a minimum window size and may not shrink to fit exactly.
-- An app whose volume you've changed plays through Trackpad Zones. If Trackpad Zones quits, its sound goes back
+- An app whose volume you've changed plays through Abel's Mac Fix. If Abel's Mac Fix quits, its sound goes back
   to normal straight away.
-- Log file: `~/Library/Logs/trackpad-zones.log`
+- Log file: `~/Library/Logs/abels-mac-fix.log`

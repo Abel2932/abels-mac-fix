@@ -42,7 +42,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
             return true
         }
         img.isTemplate = true
-        img.accessibilityDescription = "Trackpad Zones"
+        img.accessibilityDescription = "Abel's Mac Fix"
         return img
     }
 
@@ -87,6 +87,9 @@ final class MenuBar: NSObject, NSMenuDelegate {
             tilingOn = on; Pref.set(on, "tilingOn")
             if !on && tiled { toggleTiling() }
         }.item)
+        menu.addItem(toggle("Game Shift-Scroll Fix", on: GameScroll.enabled) { on, _ in
+            GameScroll.enabled = on; Pref.set(on, "gameShiftFix")
+        }.item)
 
         addAppVolume(menu)
         menu.addItem(.separator())
@@ -94,7 +97,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         addStayAwake(menu)
         menu.addItem(.separator())
-        add(menu, "Quit Trackpad Zones") { NSApp.terminate(nil) }
+        add(menu, "Quit Abel's Mac Fix") { NSApp.terminate(nil) }
     }
 
     private func addStayAwake(_ menu: NSMenu) {

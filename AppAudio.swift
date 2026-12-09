@@ -5,7 +5,7 @@ import CoreAudio
 // Per-app volume and output device, using Core Audio process taps (macOS 14.2+).
 // An app left at 100% on the system default output isn't touched. Otherwise its audio is tapped (which mutes
 // it at the source), scaled, and played on the chosen device through a private aggregate device. Taps belong to
-// this process, so if Trackpad Zones quits or crashes every app's sound goes straight back to normal.
+// this process, so if Abel's Mac Fix quits or crashes every app's sound goes straight back to normal.
 
 struct AudioApp { let key: String; let name: String; let icon: NSImage? }
 struct OutputDevice { let uid: String; let name: String }
@@ -222,7 +222,7 @@ final class AppAudio {
         guard err == noErr else { print("audio: tap failed (\(err))"); return nil }
 
         let config: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "Trackpad Zones",
+            kAudioAggregateDeviceNameKey: "Abel's Mac Fix",
             kAudioAggregateDeviceUIDKey: "trackpadzones." + UUID().uuidString,
             kAudioAggregateDeviceMainSubDeviceKey: deviceUID,
             kAudioAggregateDeviceIsPrivateKey: true,
