@@ -2,6 +2,7 @@
 //   left edge up/down   -> screen brightness
 //   right edge up/down  -> volume
 //   bottom middle L/R   -> keyboard backlight
+//   top middle L/R      -> skip back / forward in the playing video or song
 // Reads raw touches from Apple's private MultitouchSupport framework and sends
 // the same media-key events the F-keys send, so the normal on-screen HUD appears.
 import AppKit
@@ -19,13 +20,16 @@ var tilingOn = true
 let SOUND_UP: Int32 = 0, SOUND_DOWN: Int32 = 1
 let BRIGHTNESS_UP: Int32 = 2, BRIGHTNESS_DOWN: Int32 = 3
 let ILLUMINATION_UP: Int32 = 21, ILLUMINATION_DOWN: Int32 = 22
+// Not media keys: skipping is sent to the playing app through MediaRemote (see Media.swift).
+let SEEK_FORWARD: Int32 = 1001, SEEK_BACK: Int32 = 1002
 
-enum Zone { case left, right, bottom, none }
+enum Zone { case left, right, bottom, top, none }
 
 func zoneAt(x: Float, y: Float) -> Zone {
     if x < edgeWidth { return .left }
     if x > 1 - edgeWidth { return .right }
     if y < bottomHeight { return .bottom }
+    if y > 1 - bottomHeight { return .top }
     return .none
 }
 
@@ -36,11 +40,11 @@ struct Tracker {
 
     mutating func begin(x: Float, y: Float) {
         zone = zoneAt(x: x, y: y)
-        anchor = zone == .bottom ? x : y
+        anchor = zone == .bottom || zone == .top ? x : y
     }
 
     mutating func move(x: Float, y: Float) -> [Int32] {
-        let pos = zone == .bottom ? x : y
+        let pos = zone == .bottom || zone == .top ? x : y
         var keys: [Int32] = []
         while pos - anchor >= stepDistance { anchor += stepDistance; keys.append(upKey) }
         while anchor - pos >= stepDistance { anchor -= stepDistance; keys.append(downKey) }
@@ -48,15 +52,16 @@ struct Tracker {
     }
 
     var upKey: Int32 {
-        switch zone { case .left: BRIGHTNESS_UP; case .right: SOUND_UP; case .bottom: ILLUMINATION_UP; case .none: -1 }
+        switch zone { case .left: BRIGHTNESS_UP; case .right: SOUND_UP; case .bottom: ILLUMINATION_UP; case .top: SEEK_FORWARD; case .none: -1 }
     }
     var downKey: Int32 {
-        switch zone { case .left: BRIGHTNESS_DOWN; case .right: SOUND_DOWN; case .bottom: ILLUMINATION_DOWN; case .none: -1 }
+        switch zone { case .left: BRIGHTNESS_DOWN; case .right: SOUND_DOWN; case .bottom: ILLUMINATION_DOWN; case .top: SEEK_BACK; case .none: -1 }
     }
 }
 
 func pressMediaKey(_ key: Int32) {
     guard key >= 0 else { return }
+    if key == SEEK_FORWARD || key == SEEK_BACK { Media.skip(forward: key == SEEK_FORWARD); return }
     for down in [true, false] {
         let flags = NSEvent.ModifierFlags(rawValue: down ? 0xa00 : 0xb00)
         let data1 = Int((key << 16) | (down ? 0xa00 : 0xb00))
@@ -193,6 +198,11 @@ if CommandLine.arguments.contains("--test") {
     assert(zoneAt(x: 0.95, y: 0.5) == .right)
     assert(zoneAt(x: 0.5, y: 0.1) == .bottom)
     assert(zoneAt(x: 0.5, y: 0.5) == .none)
+    assert(zoneAt(x: 0.5, y: 0.9) == .top)
+    var top = Tracker()
+    top.begin(x: 0.5, y: 0.9)
+    assert(top.move(x: 0.61, y: 0.9) == [SEEK_FORWARD, SEEK_FORWARD])
+    assert(top.move(x: 0.55, y: 0.9) == [SEEK_BACK])
     var t = Tracker(); t.begin(x: 0.05, y: 0.2)
     assert(t.move(x: 0.05, y: 0.31) == [BRIGHTNESS_UP, BRIGHTNESS_UP])
     assert(t.move(x: 0.05, y: 0.24) == [BRIGHTNESS_DOWN])

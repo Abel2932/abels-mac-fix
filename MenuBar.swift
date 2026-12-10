@@ -360,7 +360,8 @@ final class DrawnSlider: NSView {
     override func accessibilityPerformDecrement() -> Bool { value = max(value - 0.1, 0); onChange?(value, true); return true }
 }
 
-// A small trackpad with its zones drawn to scale: brightness left, volume right, keyboard light bottom middle.
+// A small trackpad with its zones drawn to scale: brightness left, volume right, keyboard light bottom middle,
+// skipping in videos and music top middle.
 final class TrackpadPreview: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let ph = bounds.height - 16, pw = (ph * 1.6).rounded()
@@ -375,8 +376,9 @@ final class TrackpadPreview: NSView {
         let left = NSRect(x: pad.minX, y: pad.minY, width: ew, height: pad.height)
         let right = NSRect(x: pad.maxX - ew, y: pad.minY, width: ew, height: pad.height)
         let bottom = NSRect(x: pad.minX + ew, y: pad.minY, width: pad.width - 2 * ew, height: bh)
-        // brightness orange, volume blue, keyboard light purple
-        for (z, color) in [(left, NSColor.systemOrange), (right, .systemBlue), (bottom, .systemPurple)] {
+        let top = NSRect(x: pad.minX + ew, y: pad.maxY - bh, width: pad.width - 2 * ew, height: bh)
+        // brightness orange, volume blue, keyboard light purple, skipping in videos and music green
+        for (z, color) in [(left, NSColor.systemOrange), (right, .systemBlue), (bottom, .systemPurple), (top, .systemGreen)] {
             color.withAlphaComponent(0.6).setFill()
             z.insetBy(dx: 1, dy: 1).fill()
         }
@@ -384,6 +386,7 @@ final class TrackpadPreview: NSView {
         icon("sun.max.fill", in: left)
         icon("speaker.wave.2.fill", in: right)
         icon("light.max", in: bottom.offsetBy(dx: 0, dy: 3))
+        icon("forward.fill", in: top.offsetBy(dx: 0, dy: -3))
         NSGraphicsContext.restoreGraphicsState()
         NSColor.secondaryLabelColor.withAlphaComponent(0.35).setStroke()
         shape.stroke()

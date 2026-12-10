@@ -12,6 +12,7 @@ a volume slider for every app, clipboard history, a stay-awake switch and a Shif
 | Left edge | up / down | Screen brightness |
 | Right edge | up / down | Volume |
 | Bottom middle | left / right | Keyboard backlight |
+| Top middle | left / right | Skip back / forward 5 seconds in the video or song that's playing |
 
 **Window tiling**: **Option + Right Shift** fits all open windows on the screen. Press it again to put them
 back. With 3 windows, the one you're using goes full height on the right, and clicking another window swaps it in.
@@ -73,7 +74,8 @@ Or: choose **Quit Abel's Mac Fix** from the menu-bar icon, turn it off in
 
 ## Notes
 
-- Reads the trackpad through Apple's private MultitouchSupport framework, so a future macOS update could break it.
+- Reads the trackpad through Apple's private MultitouchSupport framework, and skips in videos and music through the
+  private MediaRemote framework, so a future macOS update could break them.
 - Window tiling only uses the main screen. Some apps have a minimum window size and may not shrink to fit exactly.
 - An app whose volume you've changed plays through Abel's Mac Fix. If Abel's Mac Fix quits, its sound goes back
   to normal straight away.
