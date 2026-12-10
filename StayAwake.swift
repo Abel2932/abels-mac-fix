@@ -7,7 +7,7 @@ import Foundation
 // turning it off never needs a password.
 enum StayAwake {
     static let flag = NSHomeDirectory() + "/Library/Caches/com.trackpadzones.lid-awake"
-    static let durations: [(short: String, minutes: Int)] = [("30m", 30), ("1h", 60), ("2h", 120), ("3h", 180)]
+    static let durations: [(short: String, minutes: Int)] = [("15m", 15), ("30m", 30), ("1h", 60), ("2h", 120), ("3h", 180)]
 
     // The time picked in the menu, used when the switch is turned on.
     static var chosenMinutes: Int {
@@ -34,7 +34,7 @@ enum StayAwake {
     }
 
     static func turnOn(minutes: Int, done: @escaping (Bool) -> Void = { _ in }) {
-        let helperRunning = until != nil && isOn
+        let helperRunning = until != nil  // the helper deletes the flag when it stops
         let end = String(Int(Date().timeIntervalSince1970) + minutes * 60)
         try? end.write(toFile: flag, atomically: true, encoding: .utf8)
         if helperRunning { done(true) } else { startHelper(done) }  // a running helper picks up the new time
@@ -58,7 +58,12 @@ enum StayAwake {
             + "&& [ \"$(/bin/date +%s)\" -lt \"$(/bin/cat \(flag))\" ] 2>/dev/null; do "
             + "if /usr/bin/pmset -g batt | /usr/bin/grep -q discharging; then "
             + "L=$(/usr/bin/pmset -g batt | /usr/bin/grep -o [0-9]*% | /usr/bin/tr -d %); [ ${L:-100} -lt 20 ] && break; fi; "
-            + "/bin/sleep 15; done; /usr/bin/pmset -a disablesleep 0; /bin/rm -f \(flag)"
+            + "/bin/sleep 15; done; /usr/bin/pmset -a disablesleep 0; /bin/rm -f \(flag); "
+            // macOS only sleeps a closed Mac when the lid is closed, so if it's already shut, sleep now
+            // (unless an external display keeps it awake as usual).
+            + "/bin/sleep 3; C=$(/usr/sbin/ioreg -r -k AppleClamshellState -d 1); "
+            + "echo \"$C\" | /usr/bin/grep -q AppleClamshellState....Yes && "
+            + "echo \"$C\" | /usr/bin/grep -q AppleClamshellCausesSleep....Yes && /usr/bin/pmset sleepnow"
         admin("/usr/bin/pmset -a disablesleep 1; /usr/bin/nohup /bin/sh -c '\(helper)' >/dev/null 2>&1 &") { ok in
             if !ok { try? FileManager.default.removeItem(atPath: flag) }
             done(ok)

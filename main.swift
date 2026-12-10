@@ -175,6 +175,7 @@ func toggleTiling() {
             focusTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { _ in
                 if focusedLast() { applyTiles() }
             }
+            focusTimer?.tolerance = 0.1
         }
         print("tiled \(savedFrames.count) windows")
     }
@@ -248,6 +249,12 @@ if CommandLine.arguments.contains("--test") {
         fixShiftScroll(e)  // no Shift: unchanged
         assert(e.getIntegerValueField(.scrollWheelEventDeltaAxis1) == 2)
     }
+    // Window snapping: halves of a 300 x 200 area at (10, 20); moving between screens keeps relative placement.
+    let snapArea = CGRect(x: 10, y: 20, width: 300, height: 200)
+    assert(snapRect(.left, in: snapArea) == CGRect(x: 10, y: 20, width: 150, height: 200))
+    assert(snapRect(.right, in: snapArea) == CGRect(x: 160, y: 20, width: 150, height: 200))
+    assert(moveRect(CGRect(x: 10, y: 20, width: 150, height: 100), from: snapArea,
+                    to: CGRect(x: 1000, y: 0, width: 600, height: 400)) == CGRect(x: 1000, y: 0, width: 300, height: 200))
     print("self-check passed")
     exit(0)
 }
@@ -282,22 +289,14 @@ if Bundle.main.bundleURL.pathExtension == "app" {
     do { try SMAppService.mainApp.register() } catch { print("Could not add to Login Items: \(error)") }
 }
 setvbuf(stdout, nil, _IOLBF, 0)  // print lines immediately, even when not in a terminal
-let debug = CommandLine.arguments.contains("--debug")
-var lastDebug = Date.distantPast
-
+// Runs for every trackpad frame while a finger is down, so the cheap checks come first.
 let callback: ContactCallback = { _, touches, count, _, _ in
-    let optionHeld = CGEventSource.flagsState(.combinedSessionState).contains(.maskAlternate)
-    if debug, count > 0, let t = touches, Date().timeIntervalSince(lastDebug) > 0.25 {
-        lastDebug = Date()
-        let x = t.load(fromByteOffset: xOffset, as: Float.self), y = t.load(fromByteOffset: yOffset, as: Float.self)
-        print(String(format: "fingers=%d option=%@ x=%.2f y=%.2f zone=%@", count, optionHeld ? "yes" : "no", x, y, "\(zoneAt(x: x, y: y))"))
-    }
-    guard trackpadOn, optionHeld, count == 1, let t = touches else { tracking = false; return 0 }
+    guard trackpadOn, count == 1, let t = touches,
+          CGEventSource.flagsState(.combinedSessionState).contains(.maskAlternate) else { tracking = false; return 0 }
     let x = t.load(fromByteOffset: xOffset, as: Float.self)
     let y = t.load(fromByteOffset: yOffset, as: Float.self)
     if !tracking { tracker.begin(x: x, y: y); tracking = true; return 0 }
     let keys = tracker.move(x: x, y: y)
-    if debug, !keys.isEmpty { print("sending keys \(keys)") }
     if !keys.isEmpty { DispatchQueue.main.async { keys.forEach(pressMediaKey) } }
     return 0
 }
@@ -318,6 +317,7 @@ func startKeyTap() -> Bool {
 var mtDevices: [AnyObject] = []
 func startTrackpadAndKeys() {
     GameScroll.start()
+    WindowSnap.apply()
     if !startKeyTap() {
         CGRequestListenEventAccess()  // shows the Input Monitoring prompt
         print("Option + Right Shift waiting for Input Monitoring permission (System Settings > Privacy & Security > Input Monitoring)")
@@ -350,6 +350,7 @@ MenuBar.shared.install()
 Clipboard.shared.start()
 ClipboardWindow.registerShortcut()
 StayAwake.start()
+AutoAwake.shared.start()
 if #available(macOS 14.2, *) { AppAudio.shared.start() }
 if trusted {
     startTrackpadAndKeys()

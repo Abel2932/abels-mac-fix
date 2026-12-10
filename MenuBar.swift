@@ -88,7 +88,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
             if !on && tiled { toggleTiling() }
         }.item)
         menu.addItem(toggle("Game Shift-Scroll Fix", on: GameScroll.enabled) { on, _ in
-            GameScroll.enabled = on; Pref.set(on, "gameShiftFix")
+            GameScroll.enabled = on
         }.item)
 
         addAppVolume(menu)
@@ -97,6 +97,8 @@ final class MenuBar: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         addStayAwake(menu)
         menu.addItem(.separator())
+        let settings = add(menu, "Settings…") { SettingsWindow.show() }
+        settings.keyEquivalent = ","
         add(menu, "Quit Abel's Mac Fix") { NSApp.terminate(nil) }
     }
 
@@ -108,9 +110,11 @@ final class MenuBar: NSObject, NSMenuDelegate {
         }
         let row = toggle(title, on: on) { wantOn, sw in
             if wantOn {
+                AutoAwake.shared.userChoseTimer()
                 StayAwake.turnOn(minutes: StayAwake.chosenMinutes) { ok in if !ok { sw.isOn = false } }
             } else {
                 StayAwake.turnOff()
+                AutoAwake.shared.userTurnedOffStayAwake()
             }
         }
         menu.addItem(row.item)
@@ -120,6 +124,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
         menu.addItem(buttons(names, selected: picked) { i in
             let minutes = StayAwake.durations[i].minutes
             StayAwake.chosenMinutes = minutes
+            AutoAwake.shared.userChoseTimer()
             row.switch.isOn = true
             StayAwake.turnOn(minutes: minutes) { ok in if !ok { row.switch.isOn = false } }
         })
@@ -172,8 +177,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
     }
 
     @discardableResult
-    private func add(_ menu: NSMenu, _ title: String, checked: Bool = false, enabled: Bool = true,
-                     _ run: (() -> Void)? = nil) -> NSMenuItem {
+    private func add(_ menu: NSMenu, _ title: String, checked: Bool = false, _ run: (() -> Void)? = nil) -> NSMenuItem {
         let mi = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         if let run {
             let a = Action { _ in run() }
@@ -182,7 +186,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
             mi.action = #selector(Action.fire(_:))
         }
         mi.state = checked ? .on : .off
-        mi.isEnabled = enabled && run != nil
+        mi.isEnabled = run != nil
         menu.addItem(mi)
         return mi
     }
@@ -221,11 +225,9 @@ final class MenuBar: NSObject, NSMenuDelegate {
     }
 
     // A row of buttons, one of them highlighted.
-    private func buttons(_ names: [String], title: String? = nil, selected: Int?,
-                         _ picked: @escaping (Int) -> Void) -> NSMenuItem {
+    private func buttons(_ names: [String], selected: Int?, _ picked: @escaping (Int) -> Void) -> NSMenuItem {
         let view = ButtonRow(frame: NSRect(x: 0, y: 0, width: Self.rowWidth, height: Self.rowHeight))
         view.names = names
-        view.title = title
         view.selected = selected
         view.onPick = picked
         let mi = NSMenuItem()
@@ -298,23 +300,17 @@ final class ToggleSwitch: NSView {
 // Equal-width buttons side by side; the selected one is filled.
 final class ButtonRow: NSView {
     var names: [String] = []
-    var title: String?  // optional label on the left
     var selected: Int? { didSet { needsDisplay = true } }
     var onPick: ((Int) -> Void)?
     private let gap: CGFloat = 6
 
     private func rect(_ i: Int) -> NSRect {
-        let left = MenuBar.inset + (title == nil ? 0 : 58), right = bounds.width - 14
+        let left = MenuBar.inset, right = bounds.width - 14
         let w = (right - left - gap * CGFloat(names.count - 1)) / CGFloat(names.count)
         return NSRect(x: left + CGFloat(i) * (w + gap), y: 4, width: w, height: bounds.height - 8)
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        if let title {
-            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.menuFont(ofSize: 0), .foregroundColor: NSColor.labelColor]
-            let size = title.size(withAttributes: attrs)
-            title.draw(at: NSPoint(x: MenuBar.inset, y: bounds.midY - size.height / 2), withAttributes: attrs)
-        }
         let font = NSFont.systemFont(ofSize: 12, weight: .medium)
         for (i, name) in names.enumerated() {
             let r = rect(i), on = i == selected

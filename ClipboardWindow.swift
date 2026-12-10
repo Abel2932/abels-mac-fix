@@ -63,20 +63,11 @@ struct ClipboardView: View {
 
 enum ClipboardWindow {
     private static var window: NSWindow?
-    private static var hotKey: EventHotKeyRef?
-
-    // Option-Command-C opens the window from anywhere (press it again to close it). Uses the system hotkey
-    // service, which needs no extra permission and only ever sees this one key combination.
+    // Option-Command-C opens the window from anywhere (press it again to close it).
     static func registerShortcut() {
-        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
-            DispatchQueue.main.async { ClipboardWindow.toggle() }
-            return noErr
-        }, 1, &spec, nil, nil)
-        let id = EventHotKeyID(signature: OSType(0x545A4342), id: 1)  // 'TZCB'
-        let err = RegisterEventHotKey(UInt32(kVK_ANSI_C), UInt32(cmdKey | optionKey), id,
-                                      GetApplicationEventTarget(), 0, &hotKey)
-        if err != noErr { print("Option-Command-C is taken by another app (\(err))") }
+        if HotKeys.register(kVK_ANSI_C, cmdKey | optionKey, toggle) == nil {
+            print("Option-Command-C is taken by another app")
+        }
     }
 
     static func toggle() {

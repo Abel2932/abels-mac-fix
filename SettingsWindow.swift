@@ -1,0 +1,115 @@
+import AppKit
+import Combine
+import SwiftUI
+
+// The settings window, for options that don't need to be in the menu.
+final class SettingsModel: ObservableObject {
+    static let shared = SettingsModel()
+    @Published var snapOn = WindowSnap.enabled { didSet { WindowSnap.enabled = snapOn } }
+}
+
+struct SettingsView: View {
+    @ObservedObject var model = SettingsModel.shared
+    @ObservedObject var awake = AutoAwake.shared
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Window snapping shortcuts", isOn: $model.snapOn)
+                Group {
+                    shortcut("Left or right half", "⌃⌥", "← →")
+                    shortcut("Fill the screen", "⌃⌥", "↩")
+                    shortcut("Move to the other screen", "⌃⌥⌘", "← →")
+                }
+                .opacity(model.snapOn ? 1 : 0.4)
+            } header: {
+                Text("Windows")
+            }
+
+            Section {
+                if awake.apps.isEmpty {
+                    Text("No apps chosen").foregroundStyle(.secondary)
+                }
+                ForEach(awake.apps, id: \.self) { id in
+                    HStack {
+                        if let icon = AutoAwake.icon(id) { Image(nsImage: icon).resizable().frame(width: 18, height: 18) }
+                        Text(AutoAwake.name(id))
+                        Spacer()
+                        Button("Remove") { awake.remove(id) }
+                    }
+                }
+                Button("Add App…") { chooseApp() }
+                Toggle("Also with the lid closed (asks for your password)", isOn: $awake.lidClosed)
+                Picker("When the task is done", selection: whenDone) {
+                    Text("Keep awake").tag(0)
+                    Text("Let it sleep").tag(1)
+                    Text("Sleep now").tag(2)
+                }
+                if awake.stopWhenDone {
+                    Toggle("Wait for downloads and Terminal", isOn: $awake.waitForBusy)
+                }
+                if awake.stopWhenDone {
+                    ForEach(AgentHook.allCases, id: \.self) { tool in
+                        HStack {
+                            Text(tool.rawValue)
+                            Spacer()
+                            if awake.connected.contains(tool) {
+                                Text("Connected").foregroundStyle(.secondary)
+                            } else {
+                                Button("Connect") { awake.connect(tool) }
+                            }
+                        }
+                    }
+                }
+            } header: {
+                Text("Stay Awake While These Apps Run")
+            } footer: {
+                Text(awake.status).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 460)
+        .frame(minHeight: 480)
+    }
+
+    // One choice for "stop when done" and what happens then.
+    private var whenDone: Binding<Int> {
+        Binding(get: { !awake.stopWhenDone ? 0 : awake.sleepNow ? 2 : 1 },
+                set: { awake.stopWhenDone = $0 != 0; if $0 != 0 { awake.sleepNow = $0 == 2 } })
+    }
+
+    private func shortcut(_ name: String, _ mods: String, _ keys: String) -> some View {
+        HStack {
+            Text(name)
+            Spacer()
+            Text("\(mods) \(keys)").font(.system(.body, design: .monospaced)).foregroundStyle(.secondary)
+        }
+    }
+
+    private func chooseApp() {
+        let panel = NSOpenPanel()
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.allowedContentTypes = [.application]
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Add"
+        if panel.runModal() == .OK { panel.urls.forEach(awake.add) }
+    }
+}
+
+enum SettingsWindow {
+    private static var window: NSWindow?
+
+    static func show() {
+        if window == nil {
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 540),
+                             styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+            w.title = "Abel's Mac Fix Settings"
+            w.isReleasedWhenClosed = false
+            w.contentView = NSHostingView(rootView: SettingsView())
+            w.center()
+            window = w
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        window?.makeKeyAndOrderFront(nil)
+    }
+}

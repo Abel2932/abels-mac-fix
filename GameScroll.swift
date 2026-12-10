@@ -5,9 +5,14 @@ import AppKit
 // this takes Shift off mouse-wheel events and turns them back into normal up/down scrolls. The game still sees
 // Shift held through the keyboard. Trackpad scrolling and every other app are left alone.
 enum GameScroll {
-    static var enabled = Pref.bool("gameShiftFix", default: true)
-    private static var gameInFront = false
+    static var enabled = Pref.bool("gameShiftFix", default: true) { didSet { Pref.set(enabled, "gameShiftFix"); update() } }
+    private static var gameInFront = false { didSet { if gameInFront != oldValue { update() } } }
     private static var tap: CFMachPort?
+
+    // The rest of the time scrolling doesn't pass through this app at all.
+    private static func update() {
+        if let tap { CGEvent.tapEnable(tap: tap, enable: enabled && gameInFront) }
+    }
 
     static func start() {
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -21,7 +26,8 @@ enum GameScroll {
         guard let t = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
                                         eventsOfInterest: mask, callback: { _, type, event, _ in
             if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-                if let tap = GameScroll.tap { CGEvent.tapEnable(tap: tap, enable: true) }
+                // Only turn it back on here: turning it off from inside would notify this callback again.
+                if GameScroll.enabled && GameScroll.gameInFront, let tap = GameScroll.tap { CGEvent.tapEnable(tap: tap, enable: true) }
             } else if GameScroll.enabled && GameScroll.gameInFront {
                 fixShiftScroll(event)
             }
@@ -29,7 +35,7 @@ enum GameScroll {
         }, userInfo: nil) else { print("game scroll fix: could not watch the mouse wheel"); return }
         tap = t
         CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(nil, t, 0), .commonModes)
-        CGEvent.tapEnable(tap: t, enable: true)
+        update()
     }
 
     // Games declare a games category in their Info.plist (that's also what turns on macOS Game Mode).

@@ -16,10 +16,7 @@ private func address(_ selector: AudioObjectPropertySelector,
 }
 
 private func value<T>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ fallback: T) -> T {
-    var a = address(selector)
-    var v = fallback
-    var size = UInt32(MemoryLayout<T>.size)
-    return AudioObjectGetPropertyData(object, &a, 0, nil, &size, &v) == noErr ? v : fallback
+    value(object, address(selector), fallback)
 }
 
 private func value<T>(_ object: AudioObjectID, _ addr: AudioObjectPropertyAddress, _ fallback: T) -> T {
@@ -94,13 +91,9 @@ final class AppAudio {
         var aggregate = AudioObjectID(kAudioObjectUnknown)
         var proc: AudioDeviceIOProcID?
         let gain = UnsafeMutablePointer<Float>.allocate(capacity: 1)  // read by the audio thread
-        let stats = UnsafeMutablePointer<Float>.allocate(capacity: 3)  // audio thread writes: callbacks, input peak, input channels
         let deviceUID: String
-        init(deviceUID: String, gain: Float) {
-            self.deviceUID = deviceUID; self.gain.pointee = gain
-            stats.initialize(repeating: 0, count: 3)
-        }
-        deinit { gain.deallocate(); stats.deallocate() }
+        init(deviceUID: String, gain: Float) { self.deviceUID = deviceUID; self.gain.pointee = gain }
+        deinit { gain.deallocate() }
     }
     private var routes: [AudioObjectID: Route] = [:]  // by Core Audio process object
 
@@ -256,17 +249,14 @@ final class AppAudio {
         }
     }
 
-    private func defaultOutputUID() -> String {
-        let id = value(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, AudioObjectID(0))
-        return string(id, kAudioDevicePropertyDeviceUID) ?? ""
-    }
-
     // ---- routing ----
     // Makes the live routes match the saved settings. Cheap when nothing is customised.
     func reconcile() {
         watchSystemVolume()
         defer { syncOutputs() }
-        let defaultUID = defaultOutputUID()
+        // Nothing customised and nothing routed: no need to look at every app and device.
+        if routes.isEmpty && !Pref.d.dictionaryRepresentation().keys.contains(where: { $0.hasPrefix("audio:") }) { return }
+        let defaultUID = string(defaultDeviceID(), kAudioDevicePropertyDeviceUID) ?? ""
         let available = Set(outputDevices().map(\.uid))
         var wanted: [AudioObjectID: (gain: Float, uid: String)] = [:]
         for object in processObjects() {
@@ -313,28 +303,14 @@ final class AppAudio {
         err = AudioHardwareCreateAggregateDevice(config as CFDictionary, &route.aggregate)
         guard err == noErr else { print("audio: aggregate failed (\(err))"); destroy(route); return nil }
 
-        let gainPtr = route.gain, stats = route.stats
+        let gainPtr = route.gain
         err = AudioDeviceCreateIOProcIDWithBlock(&route.proc, route.aggregate, nil) { _, input, _, output, _ in
             mixTap(input, into: output, gain: gainPtr.pointee)
-            stats[0] += 1
-            let ins = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
-            var channels = 0
-            for b in ins {
-                channels += Int(b.mNumberChannels)
-                guard let d = b.mData else { continue }
-                let f = d.assumingMemoryBound(to: Float.self)
-                for i in 0..<Int(b.mDataByteSize) / 4 { stats[1] = max(stats[1], abs(f[i])) }
-            }
-            stats[2] = Float(channels)
         }
         guard err == noErr else { print("audio: IO failed (\(err))"); destroy(route); return nil }
         err = AudioDeviceStart(route.aggregate, route.proc)
         guard err == noErr else { print("audio: start failed (\(err))"); destroy(route); return nil }
         print("audio: routing process \(process) to \(deviceUID) at \(Int(gain * 100))%")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak route] in  // one health report for the log
-            guard let route else { return }
-            print("audio: route check: \(Int(route.stats[0])) callbacks, \(Int(route.stats[2])) input channels, input peak \(route.stats[1])")
-        }
         return route
     }
 

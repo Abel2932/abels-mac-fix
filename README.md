@@ -1,7 +1,7 @@
 # Abel's Mac Fix
 
-A small menu-bar app for MacBooks that adds the things macOS is missing: trackpad sliders, window tiling,
-a volume slider for every app, clipboard history, a stay-awake switch and a Shift-scroll fix for games.
+A small menu-bar app for MacBooks that adds the things macOS is missing: trackpad sliders, window tiling and
+snapping, a volume slider for every app, clipboard history, a stay-awake switch and a Shift-scroll fix for games.
 
 ## What it does
 
@@ -17,6 +17,14 @@ a volume slider for every app, clipboard history, a stay-awake switch and a Shif
 **Window tiling**: **Option + Right Shift** fits all open windows on the screen. Press it again to put them
 back. With 3 windows, the one you're using goes full height on the right, and clicking another window swaps it in.
 
+**Window snapping**: works on the window you're using, on whichever screen it's on.
+
+| Shortcut | Does |
+|---|---|
+| **Control + Option + ← / →** | Left / right half |
+| **Control + Option + Return** | Fill the screen |
+| **Control + Option + Command + ← / →** | Move to the previous / next screen |
+
 **Volume per app**: every app that's playing sound gets its own volume slider and its own output, so music can
 go to your headphones while a call stays on the speakers. Every output you use follows the Mac's volume, so the
 volume keys still control everything. When only one app is playing, its slider is the Mac's volume slider.
@@ -30,11 +38,21 @@ managers mark as secret, and **Clear** empties it.
 sneak or sprint (like Minecraft) the hotbar scrolls the wrong way while you hold it. While a game is in front,
 the wheel keeps scrolling up and down. Other apps and the trackpad aren't affected.
 
-**Stay awake**: keeps the Mac awake for 30 minutes, 1, 2 or 3 hours, even with the lid closed, so long
+**Stay awake**: keeps the Mac awake for 15 or 30 minutes, 1, 2 or 3 hours, even with the lid closed, so long
 downloads, builds or other jobs keep running. It asks for your password the first time, and turns itself off
-when the time is up, below 20% battery, or when the app quits. Don't put the Mac in a bag while it's on.
+when the time is up, below 20% battery, or when the app quits. If the lid is already closed then, the Mac goes
+to sleep. Don't put the Mac in a bag while it's on.
 
-Everything can be turned on or off, and the trackpad zones resized, from the **menu-bar icon**.
+**Stay awake until the task is done**: in **Settings**, choose apps (like Terminal or a coding app). While one is
+open, the Mac stays awake, and once its task is finished it lets the Mac sleep, or puts it to sleep straight
+away. Before that it waits for downloads and Terminal commands to finish. Works with the lid closed too if you
+turn that on. Apps count as done after 10 quiet minutes. Coding agents can say exactly when they finish:
+click **Connect** next to **Claude Code**, **Codex** or **Gemini CLI** (this adds a small hook to that tool's
+settings and keeps a copy of the old file next to it). A time you pick in the menu always wins: a finished task
+never ends it early.
+
+Everything can be turned on or off, and the trackpad zones resized, from the **menu-bar icon**. Less-used options
+are under **Settings…** (Command + ,).
 
 ## Install
 
@@ -56,7 +74,7 @@ curl -fsSL https://raw.githubusercontent.com/Abel2932/abels-mac-fix/main/install
 ### Then allow it
 
 Open **System Settings → Privacy & Security** and turn on **Abel's Mac Fix** under:
-- **Accessibility**, to change brightness, volume and backlight, move windows and fix Shift-scrolling in games
+- **Accessibility**, to change brightness, volume and backlight, tile and snap windows and fix Shift-scrolling in games
 - **Input Monitoring**, for the Option + Right Shift shortcut
 - **System Audio Recording** (macOS asks the first time you change an app's volume), so it can turn that
   app's sound up or down. Nothing is recorded or saved.
@@ -78,7 +96,9 @@ Or: choose **Quit Abel's Mac Fix** from the menu-bar icon, turn it off in
 
 - Reads the trackpad through Apple's private MultitouchSupport framework, and skips in videos and music through the
   private MediaRemote framework, so a future macOS update could break them.
-- Window tiling only uses the main screen. Some apps have a minimum window size and may not shrink to fit exactly.
+- Window tiling only uses the main screen (snapping works on every screen). Some apps have a minimum window size
+  and may not shrink to fit exactly.
+- Codex asks you to review and trust new hooks before it runs them.
 - An app whose volume you've changed plays through Abel's Mac Fix. If Abel's Mac Fix quits, its sound goes back
   to normal straight away.
 - Log file: `~/Library/Logs/abels-mac-fix.log`
