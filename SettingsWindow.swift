@@ -49,15 +49,13 @@ struct SettingsView: View {
                     Toggle("Wait for downloads and Terminal", isOn: $awake.waitForBusy)
                 }
                 if awake.stopWhenDone {
-                    ForEach(AgentHook.allCases, id: \.self) { tool in
+                    // Only tools that aren't connected yet; connected ones need nothing more.
+                    ForEach(AgentHook.allCases.filter { !awake.connected.contains($0) }, id: \.self) { tool in
                         HStack {
+                            Image(nsImage: tool.icon).resizable().scaledToFit().frame(width: 18, height: 18)
                             Text(tool.rawValue)
                             Spacer()
-                            if awake.connected.contains(tool) {
-                                Text("Connected").foregroundStyle(.secondary)
-                            } else {
-                                Button("Connect") { awake.connect(tool) }
-                            }
+                            Button("Connect") { awake.connect(tool) }
                         }
                     }
                 }

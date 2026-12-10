@@ -313,6 +313,19 @@ enum AgentHook: String, CaseIterable, Hashable {
         ((try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date) ?? .distantPast
     }
 
+    // The tool's Mac app icon if that app is installed, otherwise a Terminal symbol (these are command-line tools).
+    var icon: NSImage {
+        let apps: [String] = switch self {
+        case .claude: ["com.anthropic.claudefordesktop"]
+        case .codex: ["com.openai.codex", "com.openai.chat"]
+        case .gemini: []
+        }
+        if let url = apps.lazy.compactMap({ NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }).first {
+            return NSWorkspace.shared.icon(forFile: url.path)
+        }
+        return NSImage(systemSymbolName: "terminal", accessibilityDescription: nil) ?? NSImage()
+    }
+
     private var settingsFile: String {
         switch self {
         case .claude: NSHomeDirectory() + "/.claude/settings.json"
