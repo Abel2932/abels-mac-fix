@@ -132,15 +132,30 @@ final class MenuBar: NSObject, NSMenuDelegate {
         if apps.isEmpty { return }
         menu.addItem(.separator())
         let devices = audio.outputDevices()
+        let onlyOnePlaying = apps.filter(\.playing).count == 1
+        audio.onSystemVolumeChange = nil
         for app in apps {
             let sub = submenu(menu, app.name)
             if let icon = app.icon?.copy() as? NSImage {
                 icon.size = NSSize(width: 16, height: 16)
                 menu.items.last?.image = icon
             }
-            sub.addItem(sliderRow(nil, value: Double(audio.volume(app.key)), icons: ("speaker.fill", "speaker.wave.3.fill")) { v, done in
-                if done { audio.setVolume(Float(v), for: app.key) } else { audio.previewVolume(Float(v), for: app.key) }
-            })
+            if onlyOnePlaying && app.playing {
+                // the only app making sound: its slider is the Mac's own volume slider
+                let row = sliderRow(nil, value: Double(audio.systemVolume), icons: ("speaker.fill", "speaker.wave.3.fill")) { v, _ in
+                    audio.setSystemVolume(Float(v))
+                }
+                // follow the volume keys, Control Center and the trackpad while the menu is open
+                let slider = row.view?.subviews.compactMap { $0 as? DrawnSlider }.first
+                audio.onSystemVolumeChange = { [weak slider] v in
+                    if let slider, !slider.dragging { slider.value = Double(v) }
+                }
+                sub.addItem(row)
+            } else {
+                sub.addItem(sliderRow(nil, value: Double(audio.volume(app.key)), icons: ("speaker.fill", "speaker.wave.3.fill")) { v, done in
+                    if done { audio.setVolume(Float(v), for: app.key) } else { audio.previewVolume(Float(v), for: app.key) }
+                })
+            }
             sub.addItem(.separator())
             let current = audio.device(app.key)
             add(sub, "System Default", checked: current == nil) { audio.setDevice(nil, for: app.key) }
@@ -324,6 +339,7 @@ final class ButtonRow: NSView {
 final class DrawnSlider: NSView {
     var value = 0.5 { didSet { needsDisplay = true; setAccessibilityValue(Int((value * 100).rounded())) } }
     var onChange: ((Double, Bool) -> Void)?
+    private(set) var dragging = false
     private let knob: CGFloat = 18
 
     override init(frame: NSRect) {
@@ -353,9 +369,9 @@ final class DrawnSlider: NSView {
         onChange?(value, done)
     }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func mouseDown(with event: NSEvent) { track(event, done: false) }
+    override func mouseDown(with event: NSEvent) { dragging = true; track(event, done: false) }
     override func mouseDragged(with event: NSEvent) { track(event, done: false) }
-    override func mouseUp(with event: NSEvent) { track(event, done: true) }
+    override func mouseUp(with event: NSEvent) { dragging = false; track(event, done: true) }
     override func accessibilityPerformIncrement() -> Bool { value = min(value + 0.1, 1); onChange?(value, true); return true }
     override func accessibilityPerformDecrement() -> Bool { value = max(value - 0.1, 0); onChange?(value, true); return true }
 }

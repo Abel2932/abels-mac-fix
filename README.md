@@ -18,7 +18,9 @@ a volume slider for every app, clipboard history, a stay-awake switch and a Shif
 back. With 3 windows, the one you're using goes full height on the right, and clicking another window swaps it in.
 
 **Volume per app**: every app that's playing sound gets its own volume slider and its own output, so music can
-go to your headphones while a call stays on the speakers. Needs macOS 14.2 or later.
+go to your headphones while a call stays on the speakers. Every output you use follows the Mac's volume, so the
+volume keys still control everything. When only one app is playing, its slider is the Mac's volume slider.
+Needs macOS 14.2 or later.
 
 **Clipboard history**: your last 25 copied texts. Press **Option + Command + C** to open the window, click an
 entry to copy it again. It's kept in memory only (never saved to disk), it skips passwords that password

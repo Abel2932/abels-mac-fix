@@ -7,7 +7,7 @@ import CoreAudio
 // it at the source), scaled, and played on the chosen device through a private aggregate device. Taps belong to
 // this process, so if Abel's Mac Fix quits or crashes every app's sound goes straight back to normal.
 
-struct AudioApp { let key: String; let name: String; let icon: NSImage? }
+struct AudioApp { let key: String; let name: String; let icon: NSImage?; var playing = false }
 struct OutputDevice { let uid: String; let name: String }
 
 private func address(_ selector: AudioObjectPropertySelector,
@@ -17,6 +17,13 @@ private func address(_ selector: AudioObjectPropertySelector,
 
 private func value<T>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ fallback: T) -> T {
     var a = address(selector)
+    var v = fallback
+    var size = UInt32(MemoryLayout<T>.size)
+    return AudioObjectGetPropertyData(object, &a, 0, nil, &size, &v) == noErr ? v : fallback
+}
+
+private func value<T>(_ object: AudioObjectID, _ addr: AudioObjectPropertyAddress, _ fallback: T) -> T {
+    var a = addr
     var v = fallback
     var size = UInt32(MemoryLayout<T>.size)
     return AudioObjectGetPropertyData(object, &a, 0, nil, &size, &v) == noErr ? v : fallback
@@ -87,9 +94,13 @@ final class AppAudio {
         var aggregate = AudioObjectID(kAudioObjectUnknown)
         var proc: AudioDeviceIOProcID?
         let gain = UnsafeMutablePointer<Float>.allocate(capacity: 1)  // read by the audio thread
+        let stats = UnsafeMutablePointer<Float>.allocate(capacity: 3)  // audio thread writes: callbacks, input peak, input channels
         let deviceUID: String
-        init(deviceUID: String, gain: Float) { self.deviceUID = deviceUID; self.gain.pointee = gain }
-        deinit { gain.deallocate() }
+        init(deviceUID: String, gain: Float) {
+            self.deviceUID = deviceUID; self.gain.pointee = gain
+            stats.initialize(repeating: 0, count: 3)
+        }
+        deinit { gain.deallocate(); stats.deallocate() }
     }
     private var routes: [AudioObjectID: Route] = [:]  // by Core Audio process object
 
@@ -115,6 +126,71 @@ final class AppAudio {
         if live.isEmpty { setVolume(v, for: key) } else { live.values.forEach { $0.gain.pointee = v } }
     }
     func setDevice(_ uid: String?, for key: String) { save(key, volume: volume(key), device: uid) }
+
+    // ---- one volume for every output ----
+    // macOS keeps a separate volume for every output and the volume keys only change the current one, so an app
+    // sent to another output (e.g. the speakers while headphones are on) could be muted, at 0% or far too loud.
+    // Instead, every output an app is sent to follows the system volume and mute: one slider for all of them.
+    private var watchedDevice = AudioObjectID(kAudioObjectUnknown)
+    private var volumeListener: AudioObjectPropertyListenerBlock?
+    private static let watched = [kAudioHardwareServiceDeviceProperty_VirtualMainVolume, kAudioDevicePropertyMute]
+
+    private func defaultDeviceID() -> AudioObjectID {
+        value(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, AudioObjectID(0))
+    }
+
+    // Follows volume and mute changes on whichever output is the system's current one.
+    private func watchSystemVolume() {
+        let current = defaultDeviceID()
+        guard current != watchedDevice else { return }
+        if let old = volumeListener, watchedDevice != kAudioObjectUnknown {
+            for sel in Self.watched {
+                var a = address(sel, kAudioObjectPropertyScopeOutput)
+                AudioObjectRemovePropertyListenerBlock(watchedDevice, &a, .main, old)
+            }
+        }
+        let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.syncOutputs() }
+        for sel in Self.watched {
+            var a = address(sel, kAudioObjectPropertyScopeOutput)
+            AudioObjectAddPropertyListenerBlock(current, &a, .main, block)
+        }
+        watchedDevice = current
+        volumeListener = block
+    }
+
+    var systemVolume: Float {
+        value(defaultDeviceID(), address(kAudioHardwareServiceDeviceProperty_VirtualMainVolume, kAudioObjectPropertyScopeOutput), Float32(1))
+    }
+
+    func setSystemVolume(_ v: Float) {
+        setOutput(defaultDeviceID(), volume: v, muted: v < 0.01 ? true : false)  // the listener syncs the rest
+    }
+
+    var onSystemVolumeChange: ((Float) -> Void)?  // keeps a slider in the open menu in step
+
+    private func syncOutputs() {
+        let current = defaultDeviceID()
+        let level = systemVolume
+        onSystemVolumeChange?(level)
+        let muted = value(current, address(kAudioDevicePropertyMute, kAudioObjectPropertyScopeOutput), UInt32(0)) != 0
+        for uid in Set(routes.values.map(\.deviceUID)) {
+            if let id = deviceID(uid), id != current { setOutput(id, volume: level, muted: muted) }
+        }
+    }
+
+    private func setOutput(_ id: AudioObjectID, volume: Float, muted: Bool) {
+        var volAddr = address(kAudioHardwareServiceDeviceProperty_VirtualMainVolume, kAudioObjectPropertyScopeOutput)
+        var level = Float32(min(max(volume, 0), 1))
+        AudioObjectSetPropertyData(id, &volAddr, 0, nil, UInt32(MemoryLayout<Float32>.size), &level)
+        var muteAddr = address(kAudioDevicePropertyMute, kAudioObjectPropertyScopeOutput)
+        var m: UInt32 = muted ? 1 : 0
+        AudioObjectSetPropertyData(id, &muteAddr, 0, nil, UInt32(MemoryLayout<UInt32>.size), &m)
+    }
+
+    private func deviceID(_ uid: String) -> AudioObjectID? {
+        ids(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDevices)
+            .first { string($0, kAudioDevicePropertyDeviceUID) == uid }
+    }
 
     private func save(_ key: String, volume: Float, device: String?) {
         if volume >= 0.999 && device == nil {
@@ -167,7 +243,7 @@ final class AppAudio {
         }
         return found.values
             .filter { $0.playing || Pref.d.dictionary(forKey: "audio:" + $0.app.key) != nil }
-            .map(\.app)
+            .map { var app = $0.app; app.playing = $0.playing; return app }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
@@ -188,6 +264,8 @@ final class AppAudio {
     // ---- routing ----
     // Makes the live routes match the saved settings. Cheap when nothing is customised.
     func reconcile() {
+        watchSystemVolume()
+        defer { syncOutputs() }
         let defaultUID = defaultOutputUID()
         let available = Set(outputDevices().map(\.uid))
         var wanted: [AudioObjectID: (gain: Float, uid: String)] = [:]
@@ -235,14 +313,28 @@ final class AppAudio {
         err = AudioHardwareCreateAggregateDevice(config as CFDictionary, &route.aggregate)
         guard err == noErr else { print("audio: aggregate failed (\(err))"); destroy(route); return nil }
 
-        let gainPtr = route.gain
+        let gainPtr = route.gain, stats = route.stats
         err = AudioDeviceCreateIOProcIDWithBlock(&route.proc, route.aggregate, nil) { _, input, _, output, _ in
             mixTap(input, into: output, gain: gainPtr.pointee)
+            stats[0] += 1
+            let ins = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
+            var channels = 0
+            for b in ins {
+                channels += Int(b.mNumberChannels)
+                guard let d = b.mData else { continue }
+                let f = d.assumingMemoryBound(to: Float.self)
+                for i in 0..<Int(b.mDataByteSize) / 4 { stats[1] = max(stats[1], abs(f[i])) }
+            }
+            stats[2] = Float(channels)
         }
         guard err == noErr else { print("audio: IO failed (\(err))"); destroy(route); return nil }
         err = AudioDeviceStart(route.aggregate, route.proc)
         guard err == noErr else { print("audio: start failed (\(err))"); destroy(route); return nil }
-        if debug { print("audio: routing process \(process) to \(deviceUID) at \(Int(gain * 100))%") }
+        print("audio: routing process \(process) to \(deviceUID) at \(Int(gain * 100))%")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak route] in  // one health report for the log
+            guard let route else { return }
+            print("audio: route check: \(Int(route.stats[0])) callbacks, \(Int(route.stats[2])) input channels, input peak \(route.stats[1])")
+        }
         return route
     }
 
