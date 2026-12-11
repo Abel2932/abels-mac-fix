@@ -1,7 +1,7 @@
 # Abel's Mac Fix
 
 A small menu-bar app for MacBooks that adds the things macOS is missing: trackpad sliders, window tiling and
-snapping, a volume slider for every app, clipboard history, a stay-awake switch and a Shift-scroll fix for games.
+snapping, Finder cut and paste, a volume slider for every app, clipboard history, a stay-awake switch and a Shift-scroll fix for games.
 
 ## What it does
 
@@ -22,6 +22,8 @@ snapping, a volume slider for every app, clipboard history, a stay-awake switch 
 | **Control + Option + ← / →** | Left / right half |
 | **Control + Option + Return** | Fill the screen |
 | **Control + Option + Command + ← / →** | Move to the previous / next screen |
+
+**Cut and paste files in Finder**: **Command + X**, then **Command + V** in another folder moves the files.
 
 **Volume per app**: a volume slider and output for every app playing sound, e.g. music in your headphones and a
 call on the speakers. Needs macOS 14.2 or later.

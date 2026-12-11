@@ -6,6 +6,7 @@ import SwiftUI
 final class SettingsModel: ObservableObject {
     static let shared = SettingsModel()
     @Published var snapOn = WindowSnap.enabled { didSet { WindowSnap.enabled = snapOn } }
+    @Published var finderCutOn = FinderCut.enabled { didSet { FinderCut.enabled = finderCutOn } }
     @Published var reverseMouse = GameScroll.reverseMouse { didSet { GameScroll.reverseMouse = reverseMouse } }
 }
 
@@ -26,6 +27,13 @@ struct SettingsView: View {
                 .opacity(model.snapOn ? 1 : 0.4)
             } header: {
                 Text("Windows")
+            }
+
+            Section {
+                Toggle("Cut and paste files", isOn: $model.finderCutOn)
+                shortcut("Cut, then move here", "⌘", "X  ⌘ V").opacity(model.finderCutOn ? 1 : 0.4)
+            } header: {
+                Text("Finder")
             }
 
             Section {

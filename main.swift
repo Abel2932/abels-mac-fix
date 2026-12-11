@@ -333,6 +333,7 @@ var mtDevices: [AnyObject] = []
 func startTrackpadAndKeys() {
     GameScroll.start()
     WindowSnap.apply()
+    FinderCut.start()
     if !startKeyTap() {
         CGRequestListenEventAccess()  // shows the Input Monitoring prompt
         print("Option + Right Shift waiting for Input Monitoring permission (System Settings > Privacy & Security > Input Monitoring)")
