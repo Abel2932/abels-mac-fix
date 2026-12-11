@@ -263,6 +263,13 @@ if CommandLine.arguments.contains("--test") {
     assert(snapRect(.right, in: snapArea) == CGRect(x: 160, y: 20, width: 150, height: 200))
     assert(moveRect(CGRect(x: 10, y: 20, width: 150, height: 100), from: snapArea,
                     to: CGRect(x: 1000, y: 0, width: 600, height: 400)) == CGRect(x: 1000, y: 0, width: 300, height: 200))
+    // Updates: only "v<number>.<number>.<number>" tags count, newer means a higher number, and a zip whose
+    // signature doesn't check out is refused.
+    assert(Updater.version(fromTag: "v1.2.10") == "1.2.10")
+    assert(Updater.version(fromTag: "v1.2") == nil && Updater.version(fromTag: "1.2.3") == nil && Updater.version(fromTag: "v1.2.3-beta") == nil)
+    assert(Updater.isNewer("1.2.10", than: "1.2.9") && Updater.isNewer("2.0.0", than: "1.9.9"))
+    assert(!Updater.isNewer("1.2.2", than: "1.2.2") && !Updater.isNewer("1.2.1", than: "1.2.2"))
+    assert(!Updater.verify(zip: Data("zip".utf8), signature: Data(repeating: 1, count: 64), version: "9.9.9"))
     print("self-check passed")
     exit(0)
 }
@@ -359,6 +366,7 @@ Clipboard.shared.start()
 ClipboardWindow.registerShortcut()
 StayAwake.start()
 AutoAwake.shared.start()
+Updater.shared.start()
 if #available(macOS 14.2, *) { AppAudio.shared.start() }
 if trusted {
     startTrackpadAndKeys()

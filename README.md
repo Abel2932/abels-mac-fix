@@ -44,7 +44,8 @@ sneak or sprint (like Minecraft) the hotbar scrolls the wrong way while you hold
 the wheel keeps scrolling up and down. Other apps and the trackpad aren't affected.
 
 **Stay awake**: keeps the Mac awake for 15 or 30 minutes, 1, 2 or 3 hours, even with the lid closed, so long
-downloads, builds or other jobs keep running. It asks for your password the first time, and turns itself off
+downloads, builds or other jobs keep running. With the lid closed it needs your password once each time the app
+starts (not again for every task or timer), and turns itself off
 when the time is up, below 20% battery, or when the app quits. If the lid is already closed then, the Mac goes
 to sleep. Don't put the Mac in a bag while it's on.
 
@@ -55,6 +56,10 @@ turn that on. Apps count as done after 10 quiet minutes. Coding agents can say e
 click **Connect** next to **Claude Code**, **Codex** or **Gemini CLI** (this adds a small hook to that tool's
 settings and keeps a copy of the old file next to it). A time you pick in the menu always wins: a finished task
 never ends it early.
+
+**Updates**: once a day the app checks GitHub for a newer version. When there is one, the menu shows **Update to…**:
+one click downloads it, checks that it really comes from this project (every release is signed), and restarts the
+app. Turn the daily check off in **Settings → Updates**. After an update macOS asks for the permissions again.
 
 Everything can be turned on or off, and the trackpad zones resized, from the **menu-bar icon**. Less-used options
 are under **Settings…** (Command + ,).
@@ -104,6 +109,8 @@ Or: choose **Quit Abel's Mac Fix** from the menu-bar icon, turn it off in
 - Window tiling only uses the main screen (snapping works on every screen). Some apps have a minimum window size
   and may not shrink to fit exactly.
 - Codex asks you to review and trust new hooks before it runs them.
+- The update check only asks GitHub for the latest version number: no account, and nothing about your Mac is sent.
+  Versions before 1.3.0 can't update themselves; download 1.3.0 once and later versions install with one click.
 - An app whose volume you've changed plays through Abel's Mac Fix. If Abel's Mac Fix quits, its sound goes back
   to normal straight away. Safari's web pages are only routed while they're playing sound, so scrolling in Safari
   isn't affected; the first moment of a video can play at the normal volume before your setting kicks in.

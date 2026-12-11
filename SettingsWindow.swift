@@ -12,6 +12,7 @@ final class SettingsModel: ObservableObject {
 struct SettingsView: View {
     @ObservedObject var model = SettingsModel.shared
     @ObservedObject var awake = AutoAwake.shared
+    @ObservedObject var updater = Updater.shared
 
     var body: some View {
         Form {
@@ -72,6 +73,24 @@ struct SettingsView: View {
                 Text("Stay Awake While These Apps Run")
             } footer: {
                 Text(awake.status).foregroundStyle(.secondary)
+            }
+
+            if Updater.current != nil {
+                Section {
+                    Toggle("Check for updates daily", isOn: $updater.enabled)
+                    HStack {
+                        Text(updater.status.isEmpty ? "Version \(Updater.current ?? "")" : updater.status)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        if updater.available != nil {
+                            Button("Update…") { updater.install() }.disabled(updater.busy)
+                        } else {
+                            Button("Check Now") { updater.check(manual: true) }.disabled(updater.busy)
+                        }
+                    }
+                } header: {
+                    Text("Updates")
+                }
             }
         }
         .formStyle(.grouped)

@@ -4,3 +4,4 @@ trackpad-zones
 make-release.sh
 app-Info.plist
 personal-Info.plist
+release-tools/

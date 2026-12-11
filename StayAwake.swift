@@ -2,16 +2,23 @@ import Foundation
 
 // Stay awake, even with the lid closed, for a chosen time.
 // macOS only allows this system-wide (`pmset disablesleep`), which needs an admin password. A small root helper
-// keeps it on only while the flag file exists, the time written in it hasn't passed, this app is running and the
-// battery is above 20%; then it turns sleep back on. The flag is the user's own file, so changing the time or
-// turning it off never needs a password.
+// is started once (one password per app launch) and then just follows the time written in a flag file: sleep is
+// turned off while that time is in the future and back on when it has passed or is 0. It stops, turning sleep back
+// on, when the app quits or the battery drops below 20%. The flag is the user's own file, so changing the time or
+// turning it off never needs a password; the helper only ever reads it as a number. It touches a heartbeat file
+// every few seconds, so the app knows whether it's really running.
 enum StayAwake {
     static let flag = NSHomeDirectory() + "/Library/Caches/com.trackpadzones.lid-awake"
+    // Written by the root helper, so it lives in a folder only root can write to (never one this user controls).
+    static let heartbeat = "/private/var/run/com.trackpadzones.lid-awake-\(getuid())"
     static let durations: [(short: String, minutes: Int)] = [("15m", 15), ("30m", 30), ("1h", 60), ("2h", 120), ("3h", 180)]
 
     // The time picked in the menu, used when the switch is turned on.
     static var chosenMinutes: Int {
-        get { (Pref.d.object(forKey: "awakeMinutes") as? Int) ?? 60 }
+        get {
+            let saved = (Pref.d.object(forKey: "awakeMinutes") as? Int) ?? 60
+            return durations.contains { $0.minutes == saved } ? saved : 60
+        }
         set { Pref.set(newValue, "awakeMinutes") }
     }
 
@@ -19,7 +26,17 @@ enum StayAwake {
         try? FileManager.default.removeItem(atPath: flag)  // a helper from an earlier run is tied to that run
     }
 
-    // When it turns off, if our helper is keeping the Mac awake.
+    private static var asking = false  // a password prompt is open: don't open another one
+    private static let job = "com.trackpadzones.lid-awake.\(getuid())"
+    private static var started = false  // the helper was started this launch: never ask for the password again
+
+    // The helper touches the heartbeat every 5 seconds while it runs.
+    private static var helperRunning: Bool {
+        guard let date = (try? FileManager.default.attributesOfItem(atPath: heartbeat))?[.modificationDate] as? Date else { return false }
+        return Date().timeIntervalSince(date) < 20
+    }
+
+    // When it turns off, if the Mac is being kept awake.
     static var until: Date? {
         guard let text = try? String(contentsOfFile: flag, encoding: .utf8),
               let end = TimeInterval(text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return nil }
@@ -34,17 +51,17 @@ enum StayAwake {
     }
 
     static func turnOn(minutes: Int, done: @escaping (Bool) -> Void = { _ in }) {
-        let helperRunning = until != nil  // the helper deletes the flag when it stops
+        let running = helperRunning
         let end = String(Int(Date().timeIntervalSince1970) + minutes * 60)
         try? end.write(toFile: flag, atomically: true, encoding: .utf8)
-        if helperRunning { done(true) } else { startHelper(done) }  // a running helper picks up the new time
+        if running || asking || started { done(true) } else { startHelper(done) }  // a running helper picks up the new time
     }
 
     static func turnOff() {
-        if FileManager.default.fileExists(atPath: flag) {
-            try? FileManager.default.removeItem(atPath: flag)  // the helper turns sleep back on within 15 s
-        } else if isOn {
-            admin("/usr/bin/pmset -a disablesleep 0") { _ in }  // left on from before (no helper running)
+        // "0" means off. The file stays, so a helper still waiting on its password starts up idle instead of quitting.
+        try? "0".write(toFile: flag, atomically: true, encoding: .utf8)
+        if !helperRunning && !asking && isOn {
+            admin("/usr/bin/pmset -a disablesleep 0") { _ in }  // left on with no helper to undo it
         }
     }
 
@@ -53,19 +70,35 @@ enum StayAwake {
         guard flag.unicodeScalars.allSatisfy({ $0.isASCII && (CharacterSet.alphanumerics.contains($0) || "/._-".unicodeScalars.contains($0)) }) else {
             print("stay awake: unsupported home folder path"); done(false); return
         }
-        // The flag's contents are only ever compared as a number with [ ], so a bad value just ends the loop.
-        let helper = "set -f; while [ -f \(flag) ] && /bin/kill -0 \(getpid()) 2>/dev/null "
-            + "&& [ \"$(/bin/date +%s)\" -lt \"$(/bin/cat \(flag))\" ] 2>/dev/null; do "
-            + "if /usr/bin/pmset -g batt | /usr/bin/grep -q discharging; then "
-            + "L=$(/usr/bin/pmset -g batt | /usr/bin/grep -o [0-9]*% | /usr/bin/tr -d %); [ ${L:-100} -lt 20 ] && break; fi; "
-            + "/bin/sleep 15; done; /usr/bin/pmset -a disablesleep 0; /bin/rm -f \(flag); "
-            // macOS only sleeps a closed Mac when the lid is closed, so if it's already shut, sleep now
-            // (unless an external display keeps it awake as usual).
-            + "/bin/sleep 3; C=$(/usr/sbin/ioreg -r -k AppleClamshellState -d 1); "
+        // The flag's contents are only ever compared as a number with [ ], so a bad value just means "off".
+        // W remembers whether sleep is off. When it goes back on and the lid is already closed, the Mac sleeps now
+        // (macOS only sleeps a closed Mac at the moment the lid closes), unless an external display keeps it awake.
+        let lidSleep = "/bin/sleep 3; C=$(/usr/sbin/ioreg -r -k AppleClamshellState -d 1); "
             + "echo \"$C\" | /usr/bin/grep -q AppleClamshellState....Yes && "
             + "echo \"$C\" | /usr/bin/grep -q AppleClamshellCausesSleep....Yes && /usr/bin/pmset sleepnow"
-        admin("/usr/bin/pmset -a disablesleep 1; /usr/bin/nohup /bin/sh -c '\(helper)' >/dev/null 2>&1 &") { ok in
-            if !ok { try? FileManager.default.removeItem(atPath: flag) }
+        // It lives as long as the app does (one password per launch), even while nothing needs it, and treats a
+        // battery under 20% as "off" instead of quitting, so it never has to be started (and asked for) again.
+        let helper = "set -f; W=0; while /bin/kill -0 \(getpid()) 2>/dev/null; do /usr/bin/touch \(heartbeat); L=100; "
+            + "if /usr/bin/pmset -g batt | /usr/bin/grep -q discharging; then "
+            + "L=$(/usr/bin/pmset -g batt | /usr/bin/grep -o [0-9]*% | /usr/bin/tr -d %); fi; "
+            + "if [ ${L:-100} -ge 20 ] 2>/dev/null && [ -f \(flag) ] && [ ! -L \(flag) ] "
+            + "&& [ \"$(/bin/date +%s)\" -lt \"$(/usr/bin/head -c 20 \(flag) 2>/dev/null)\" ] 2>/dev/null; then "
+            + "[ $W = 0 ] && /usr/bin/pmset -a disablesleep 1; W=1; "
+            + "elif [ $W = 1 ]; then /usr/bin/pmset -a disablesleep 0; W=0; \(lidSleep); fi; "
+            + "/bin/sleep 5; done; /usr/bin/pmset -a disablesleep 0; /bin/rm -f \(heartbeat); "
+            + "if [ $W = 1 ]; then \(lidSleep); fi; /bin/launchctl remove \(job)"
+        // A background process started straight from the password-approved command is ended along with it, so the
+        // helper runs as a launchd job instead (it removes itself when the app quits).
+        asking = true
+        admin("/bin/launchctl remove \(job) 2>/dev/null; /bin/launchctl submit -l \(job) -o /dev/null -e /dev/null -- /bin/sh -c '\(helper)'") { ok in
+            asking = false
+            started = ok
+            if ok {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 15) {
+                    if !helperRunning { print("stay awake: the helper didn't start") }
+                }
+            }
+            if !ok { try? "0".write(toFile: flag, atomically: true, encoding: .utf8) }
             done(ok)
         }
     }

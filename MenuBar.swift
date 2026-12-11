@@ -97,6 +97,9 @@ final class MenuBar: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         addStayAwake(menu)
         menu.addItem(.separator())
+        if let version = Updater.shared.available {
+            add(menu, "Update to \(version)…") { Updater.shared.install() }
+        }
         let settings = add(menu, "Settings…") { SettingsWindow.show() }
         settings.keyEquivalent = ","
         add(menu, "Quit Abel's Mac Fix") { NSApp.terminate(nil) }
