@@ -6,6 +6,7 @@ import SwiftUI
 final class SettingsModel: ObservableObject {
     static let shared = SettingsModel()
     @Published var snapOn = WindowSnap.enabled { didSet { WindowSnap.enabled = snapOn } }
+    @Published var reverseMouse = GameScroll.reverseMouse { didSet { GameScroll.reverseMouse = reverseMouse } }
 }
 
 struct SettingsView: View {
@@ -24,6 +25,14 @@ struct SettingsView: View {
                 .opacity(model.snapOn ? 1 : 0.4)
             } header: {
                 Text("Windows")
+            }
+
+            Section {
+                Toggle("Reverse mouse scrolling", isOn: $model.reverseMouse)
+            } header: {
+                Text("Mouse")
+            } footer: {
+                Text("Only the mouse wheel. The trackpad keeps the direction set in System Settings.").foregroundStyle(.secondary)
             }
 
             Section {
@@ -67,7 +76,7 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 460)
-        .frame(minHeight: 480)
+        .frame(minHeight: 560)
     }
 
     // One choice for "stop when done" and what happens then.
@@ -99,7 +108,7 @@ enum SettingsWindow {
 
     static func show() {
         if window == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 540),
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 640),
                              styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
             w.title = "Abel's Mac Fix Settings"
             w.isReleasedWhenClosed = false

@@ -133,14 +133,21 @@ final class MenuBar: NSObject, NSMenuDelegate {
     private func addAppVolume(_ menu: NSMenu) {
         guard #available(macOS 14.2, *) else { return }
         let audio = AppAudio.shared
-        let apps = audio.apps()
-        if apps.isEmpty { return }
         menu.addItem(.separator())
+        audio.onSystemVolumeChange = nil
+        // The apps are listed under the switch and appear or disappear as it's flipped.
+        var appItems: [NSMenuItem] = []
+        menu.addItem(toggle("App Volume", on: audio.enabled) { on, _ in
+            audio.enabled = on
+            appItems.forEach { $0.isHidden = !on }
+        }.item)
+        let apps = audio.apps()
         let devices = audio.outputDevices()
         let onlyOnePlaying = apps.filter(\.playing).count == 1
-        audio.onSystemVolumeChange = nil
         for app in apps {
             let sub = submenu(menu, app.name)
+            appItems.append(menu.items.last!)
+            menu.items.last?.isHidden = !audio.enabled
             if let icon = app.icon?.copy() as? NSImage {
                 icon.size = NSSize(width: 16, height: 16)
                 menu.items.last?.image = icon

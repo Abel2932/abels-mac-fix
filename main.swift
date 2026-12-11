@@ -249,6 +249,14 @@ if CommandLine.arguments.contains("--test") {
         fixShiftScroll(e)  // no Shift: unchanged
         assert(e.getIntegerValueField(.scrollWheelEventDeltaAxis1) == 2)
     }
+    // Reverse mouse scrolling flips a wheel scroll, but not a trackpad scroll (which has a gesture phase).
+    if let e = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2, wheel1: 3, wheel2: -1, wheel3: 0) {
+        reverseWheel(e)
+        assert(e.getIntegerValueField(.scrollWheelEventDeltaAxis1) == -3 && e.getIntegerValueField(.scrollWheelEventDeltaAxis2) == 1)
+        e.setIntegerValueField(.scrollWheelEventScrollPhase, value: 2)  // a trackpad gesture in progress
+        reverseWheel(e)
+        assert(e.getIntegerValueField(.scrollWheelEventDeltaAxis1) == -3)
+    }
     // Window snapping: halves of a 300 x 200 area at (10, 20); moving between screens keeps relative placement.
     let snapArea = CGRect(x: 10, y: 20, width: 300, height: 200)
     assert(snapRect(.left, in: snapArea) == CGRect(x: 10, y: 20, width: 150, height: 200))

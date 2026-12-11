@@ -97,6 +97,11 @@ final class AppAudio {
     }
     private var routes: [AudioObjectID: Route] = [:]  // by Core Audio process object
 
+    // The App Volume switch. Off: every app plays normally again; the saved volumes and outputs are kept.
+    var enabled = Pref.bool("appVolumeOn", default: true) {
+        didSet { Pref.set(enabled, "appVolumeOn"); reconcile() }
+    }
+
     func start() {
         for selector in [kAudioHardwarePropertyProcessObjectList, kAudioHardwarePropertyDefaultOutputDevice,
                          kAudioHardwarePropertyDevices] {
@@ -162,6 +167,7 @@ final class AppAudio {
     var onSystemVolumeChange: ((Float) -> Void)?  // keeps a slider in the open menu in step
 
     private func syncOutputs() {
+        guard enabled else { return }
         let current = defaultDeviceID()
         let level = systemVolume
         onSystemVolumeChange?(level)
@@ -252,6 +258,11 @@ final class AppAudio {
     // ---- routing ----
     // Makes the live routes match the saved settings. Cheap when nothing is customised.
     func reconcile() {
+        guard enabled else {
+            routes.values.forEach(destroy)
+            routes = [:]
+            return
+        }
         watchSystemVolume()
         defer { syncOutputs() }
         // Nothing customised and nothing routed: no need to look at every app and device.
@@ -262,12 +273,14 @@ final class AppAudio {
         for object in processObjects() {
             let key = owner(object).key
             guard Pref.d.dictionary(forKey: "audio:" + key) != nil else { continue }
+            if Self.onlyWhilePlaying(key) && !keepRouted(object) { continue }
             let chosen = device(key).flatMap { available.contains($0) ? $0 : nil }
             let uid = chosen ?? defaultUID
             if volume(key) < 0.999 || uid != defaultUID { wanted[object] = (volume(key), uid) }
         }
         for (object, route) in routes {
             if let w = wanted[object], w.uid == route.deviceUID { continue }
+            print("audio: stopped routing process \(object)")
             destroy(route)
             routes[object] = nil
         }
@@ -278,6 +291,33 @@ final class AppAudio {
                 routes[object] = route
             }
         }
+    }
+
+    // Safari's web audio comes from the WebKit process that also draws its pages, and while that process is
+    // tapped, scrolling in Safari feels off. So it's only tapped while it's playing, and let go a little after it stops.
+    static let onlyWhilePlayingPrefixes = ["com.apple.WebKit"]
+    static func onlyWhilePlaying(_ key: String) -> Bool { onlyWhilePlayingPrefixes.contains { key.hasPrefix($0) } }
+    private static let linger: TimeInterval = 10  // so a pause between videos doesn't tap and untap it
+    private var watchedPlaying = Set<AudioObjectID>()
+    private var lastPlayed: [AudioObjectID: Date] = [:]
+
+    private func keepRouted(_ object: AudioObjectID) -> Bool {
+        if watchedPlaying.insert(object).inserted {
+            // Hear about it starting or stopping. macOS reports changes of "running", not of "running output",
+            // but by the time "running" changes, "running output" is up to date.
+            var a = address(kAudioProcessPropertyIsRunning)
+            AudioObjectAddPropertyListenerBlock(object, &a, .main) { [weak self] _, _ in self?.reconcile() }
+        }
+        if value(object, kAudioProcessPropertyIsRunningOutput, UInt32(0)) != 0 {
+            lastPlayed[object] = Date()
+            return true
+        }
+        guard let last = lastPlayed[object], Date().timeIntervalSince(last) < Self.linger else {
+            lastPlayed[object] = nil
+            return false
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.linger) { [weak self] in self?.reconcile() }
+        return true
     }
 
     private func makeRoute(_ process: AudioObjectID, deviceUID: String, gain: Float) -> Route? {

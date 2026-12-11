@@ -28,11 +28,16 @@ back. With 3 windows, the one you're using goes full height on the right, and cl
 **Volume per app**: every app that's playing sound gets its own volume slider and its own output, so music can
 go to your headphones while a call stays on the speakers. Every output you use follows the Mac's volume, so the
 volume keys still control everything. When only one app is playing, its slider is the Mac's volume slider.
+The **App Volume** switch turns it all off (every app plays normally again) without forgetting your settings.
 Needs macOS 14.2 or later.
 
 **Clipboard history**: your last 25 copied texts. Press **Option + Command + C** to open the window, click an
 entry to copy it again. It's kept in memory only (never saved to disk), it skips passwords that password
 managers mark as secret, and **Clear** empties it.
+
+**Reverse mouse scrolling** (in Settings): macOS uses one scroll direction for the trackpad and the mouse, so
+natural scrolling on the trackpad makes a mouse wheel scroll backwards. This flips only the mouse wheel; the
+trackpad and Magic Mouse keep the direction set in System Settings.
 
 **Game Shift-scroll fix**: macOS turns Shift + mouse wheel into a sideways scroll, so in games where Shift is
 sneak or sprint (like Minecraft) the hotbar scrolls the wrong way while you hold it. While a game is in front,
@@ -74,7 +79,7 @@ curl -fsSL https://raw.githubusercontent.com/Abel2932/abels-mac-fix/main/install
 ### Then allow it
 
 Open **System Settings → Privacy & Security** and turn on **Abel's Mac Fix** under:
-- **Accessibility**, to change brightness, volume and backlight, tile and snap windows and fix Shift-scrolling in games
+- **Accessibility**, to change brightness, volume and backlight, tile and snap windows and fix mouse scrolling
 - **Input Monitoring**, for the Option + Right Shift shortcut
 - **System Audio Recording** (macOS asks the first time you change an app's volume), so it can turn that
   app's sound up or down. Nothing is recorded or saved.
@@ -100,7 +105,8 @@ Or: choose **Quit Abel's Mac Fix** from the menu-bar icon, turn it off in
   and may not shrink to fit exactly.
 - Codex asks you to review and trust new hooks before it runs them.
 - An app whose volume you've changed plays through Abel's Mac Fix. If Abel's Mac Fix quits, its sound goes back
-  to normal straight away.
+  to normal straight away. Safari's web pages are only routed while they're playing sound, so scrolling in Safari
+  isn't affected; the first moment of a video can play at the normal volume before your setting kicks in.
 - Log file: `~/Library/Logs/abels-mac-fix.log`
 
 ## License
