@@ -44,6 +44,9 @@ while they work, waits for downloads and Terminal commands, then sleeps. **Claud
 
 **Updates**: a daily check, and one click installs a new signed version (turn it off in Settings).
 
+**Light on your Mac**: about **12 MB** of memory and **0% CPU** while idle (measured on an Apple Silicon
+MacBook). It only does work while you use a feature.
+
 Everything is turned on or off from the **menu-bar icon**; less-used options are under **Settings…** (Command + ,).
 
 ## Install
