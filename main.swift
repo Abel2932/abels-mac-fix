@@ -219,8 +219,32 @@ if CommandLine.arguments.contains("--test") {
     assert(gridLayout(count: 9, area: area).allSatisfy { area.contains($0) })
 
     // Clipboard: newest first, no duplicates, capped.
-    assert(Clipboard.adding("b", to: ["a", "b", "c"]) == ["b", "a", "c"])
-    assert(Clipboard.adding("x", to: (0..<Clipboard.limit).map(String.init)).count == Clipboard.limit)
+    let texts = { (l: [String]) in l.map { ClipItem(text: $0) } }
+    assert(Clipboard.adding(ClipItem(text: "b"), to: texts(["a", "b", "c"])).map(\.text) == ["b", "a", "c"])
+    assert(Clipboard.adding(ClipItem(text: "x"), to: texts((0..<Clipboard.limit).map(String.init))).count == Clipboard.limit)
+    let pic = { (n: UInt8) in ClipItem(png: Data([n]), thumb: nil) }
+    let many = (0..<12).reduce([ClipItem]()) { Clipboard.adding(pic(UInt8($1)), to: $0) }
+    assert(many.count == Clipboard.imageLimit && many[0].png == Data([11]))          // only the newest images are kept
+    assert(Clipboard.adding(pic(3), to: [pic(3), ClipItem(text: "a")]).count == 2)    // same image isn't added twice
+    // A copied picture (TIFF, as many apps put it) is kept as a smaller PNG with a thumbnail.
+    let scratch = NSPasteboard(name: .init("abels-mac-fix-test-\(getpid())"))
+    if let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 400, pixelsHigh: 200, bitsPerSample: 8, samplesPerPixel: 4,
+                                  hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+       let tiff = rep.tiffRepresentation {
+        scratch.clearContents(); scratch.setData(tiff, forType: .tiff)
+        let item = Clipboard.image(from: scratch)
+        assert(item?.png != nil && item!.png!.count < tiff.count && item?.thumb?.size.width == 160)
+    }
+    scratch.releaseGlobally()
+    // A copied image file keeps only a small picture and the file's location.
+    let tmpFile = FileManager.default.temporaryDirectory.appendingPathComponent("abels-mac-fix-test-\(getpid()).png")
+    if let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 640, pixelsHigh: 320, bitsPerSample: 8, samplesPerPixel: 4,
+                                  hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+       let png = rep.representation(using: .png, properties: [:]), (try? png.write(to: tmpFile)) != nil {
+        let item = Clipboard.image(from: tmpFile)
+        assert(item?.png == nil && item?.file == tmpFile && item?.thumb?.size.width == 160)
+        try? FileManager.default.removeItem(at: tmpFile)
+    }
     assert(Clipboard.preview("  hi\nthere  ") == "hi there")
 
     // Audio: a mic channel first, then the 2-channel tap (interleaved L R L R), into 2 mono output buffers.
@@ -249,12 +273,17 @@ if CommandLine.arguments.contains("--test") {
     }
     // Reverse mouse scrolling flips a wheel scroll, but not a trackpad scroll (which has a gesture phase).
     if let e = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2, wheel1: 3, wheel2: -1, wheel3: 0) {
+        let fixed = e.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1), point = e.getIntegerValueField(.scrollWheelEventPointDeltaAxis1)
         reverseWheel(e)
         assert(e.getIntegerValueField(.scrollWheelEventDeltaAxis1) == -3 && e.getIntegerValueField(.scrollWheelEventDeltaAxis2) == 1)
+        // Apps read these two, so they must flip as well (setting the line delta rewrites them).
+        assert(e.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1) == -fixed && e.getIntegerValueField(.scrollWheelEventPointDeltaAxis1) == -point)
         e.setIntegerValueField(.scrollWheelEventScrollPhase, value: 2)  // a trackpad gesture in progress
         reverseWheel(e)
         assert(e.getIntegerValueField(.scrollWheelEventDeltaAxis1) == -3)
     }
+    // Side buttons: the [ and ] keys type something on the current keyboard layout (ő on Hungarian, ü on German…).
+    assert(layoutChar(0x21) != nil && layoutChar(0x1E) != nil)  // the [ and ] key codes
     // Window snapping: halves of a 300 x 200 area at (10, 20); moving between screens keeps relative placement.
     let snapArea = CGRect(x: 10, y: 20, width: 300, height: 200)
     assert(snapRect(.left, in: snapArea) == CGRect(x: 10, y: 20, width: 150, height: 200))
@@ -330,6 +359,8 @@ func startKeyTap() -> Bool {
 var mtDevices: [AnyObject] = []
 func startTrackpadAndKeys() {
     GameScroll.start()
+    MouseButtons.start()
+    DockClick.start()
     WindowSnap.apply()
     FinderCut.start()
     if !startKeyTap() {

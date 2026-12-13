@@ -8,6 +8,8 @@ final class SettingsModel: ObservableObject {
     @Published var snapOn = WindowSnap.enabled { didSet { WindowSnap.enabled = snapOn } }
     @Published var finderCutOn = FinderCut.enabled { didSet { FinderCut.enabled = finderCutOn } }
     @Published var reverseMouse = GameScroll.reverseMouse { didSet { GameScroll.reverseMouse = reverseMouse } }
+    @Published var sideButtons = MouseButtons.enabled { didSet { MouseButtons.enabled = sideButtons } }
+    @Published var dockClick = DockClick.enabled { didSet { DockClick.enabled = dockClick } }
 }
 
 struct SettingsView: View {
@@ -25,8 +27,11 @@ struct SettingsView: View {
                     shortcut("Move to the other screen", "⌃⌥⌘", "← →")
                 }
                 .opacity(model.snapOn ? 1 : 0.4)
+                Toggle("Click an app's Dock icon to hide it", isOn: $model.dockClick)
             } header: {
                 Text("Windows")
+            } footer: {
+                Text("Clicking the icon of the app you're using hides its windows. Click it again to bring them back.").foregroundStyle(.secondary)
             }
 
             Section {
@@ -38,10 +43,11 @@ struct SettingsView: View {
 
             Section {
                 Toggle("Reverse mouse scrolling", isOn: $model.reverseMouse)
+                Toggle("Side buttons go back and forward", isOn: $model.sideButtons)
             } header: {
                 Text("Mouse")
             } footer: {
-                Text("Only the mouse wheel. The trackpad keeps the direction set in System Settings.").foregroundStyle(.secondary)
+                Text("Reversing only changes the mouse wheel; the trackpad keeps the direction set in System Settings. The side buttons work in Finder, Safari, System Settings, the App Store and Music.").foregroundStyle(.secondary)
             }
 
             Section {

@@ -1,11 +1,33 @@
 import AppKit
 import Combine
 
-// Text clipboard history. Kept in memory only: never written to disk, gone when the app quits.
+// One clipboard entry: a text, or an image (kept as PNG, with a small picture for the list). An image copied as a
+// file in Finder keeps only its small picture and the file's location: the file is read again when it's pasted,
+// and pasting it in Finder still pastes the file.
+struct ClipItem: Identifiable {
+    let id = UUID()
+    let text: String?
+    let png: Data?
+    let thumb: NSImage?
+    let file: URL?
+    var isImage: Bool { text == nil }
+
+    init(text: String) { self.text = text; png = nil; thumb = nil; file = nil }
+    init(png: Data?, thumb: NSImage?, file: URL? = nil) { text = nil; self.png = png; self.thumb = thumb; self.file = file }
+
+    func same(as other: ClipItem) -> Bool {
+        if let text { return text == other.text }
+        if let file { return file == other.file }
+        return png != nil && other.file == nil && png == other.png
+    }
+}
+
+// Clipboard history of texts and images. Kept in memory only: never written to disk, gone when the app quits.
 final class Clipboard: ObservableObject {
     static let shared = Clipboard()
-    static let limit = 25
-    @Published private(set) var items: [String] = []
+    static let limit = 25, imageLimit = 10
+    static let maxImageBytes = 10_000_000, maxImagePixels = 40_000_000  // skip anything bigger (huge scans, raw photos)
+    @Published private(set) var items: [ClipItem] = []
     private(set) var enabled = Pref.bool("clipboardOn", default: true)
     private var lastChange = NSPasteboard.general.changeCount
 
@@ -25,15 +47,76 @@ final class Clipboard: ObservableObject {
         let pb = NSPasteboard.general
         guard pb.changeCount != lastChange else { return }
         lastChange = pb.changeCount
-        guard enabled, !(pb.types ?? []).contains(where: Self.secretTypes.contains),
-              let text = pb.string(forType: .string),
-              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        items = Self.adding(text, to: items)
+        let types = pb.types ?? []
+        guard enabled, !types.contains(where: Self.secretTypes.contains) else { return }
+        if let file = Self.imageFile(pb), let item = Self.image(from: file) {
+            // An image file copied in Finder: show the picture, not its name.
+            items = Self.adding(item, to: items)
+        } else if let text = pb.string(forType: .string) {
+            guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+            items = Self.adding(ClipItem(text: text), to: items)
+        } else if !types.contains(.fileURL), let item = Self.image(from: pb) {
+            // Copied files come with their icon as a picture; only real images (screenshots, "Copy Image") count.
+            items = Self.adding(item, to: items)
+        }
     }
 
-    // Newest first, no duplicates, at most `limit` entries.
-    static func adding(_ text: String, to list: [String]) -> [String] {
-        Array(([text] + list.filter { $0 != text }).prefix(limit))
+    // The one file on the clipboard, if it's an image.
+    static func imageFile(_ pb: NSPasteboard) -> URL? {
+        guard let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
+              urls.count == 1, let url = urls.first,
+              let type = try? url.resourceValues(forKeys: [.contentTypeKey, .fileSizeKey]),
+              type.contentType?.conforms(to: .image) == true, (type.fileSize ?? .max) <= maxImageBytes else { return nil }
+        return url
+    }
+
+    static func image(from file: URL) -> ClipItem? {
+        // Only a small picture is made; the full image is never opened here.
+        guard let src = CGImageSourceCreateWithURL(file as CFURL, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+              let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int,
+              w > 0, h > 0, w <= maxImagePixels / h,
+              let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                  kCGImageSourceThumbnailMaxPixelSize: 160, kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary)
+        else { return nil }
+        return ClipItem(png: nil, thumb: NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height)), file: file)
+    }
+
+    // The clipboard's picture as PNG (TIFF is converted, since it can be many times bigger).
+    static func image(from pb: NSPasteboard) -> ClipItem? {
+        if let png = pb.data(forType: .png) { return image(data: png, isPNG: true) }
+        if let tiff = pb.data(forType: .tiff) { return image(data: tiff, isPNG: false) }
+        return nil
+    }
+
+    static func image(data: Data?, isPNG: Bool, file: URL? = nil) -> ClipItem? {
+        // Read the size from the file header first, so a small file that unpacks into a giant picture is never opened.
+        guard let data, data.count <= maxImageBytes, let src = CGImageSourceCreateWithData(data as CFData, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+              let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int,
+              w > 0, h > 0, w <= maxImagePixels / h,
+              let rep = NSBitmapImageRep(data: data), rep.pixelsWide > 0, rep.pixelsHigh > 0 else { return nil }
+        let png = isPNG ? data : rep.representation(using: .png, properties: [:])
+        guard let png, png.count <= maxImageBytes else { return nil }
+        return ClipItem(png: png, thumb: thumbnail(rep), file: file)
+    }
+
+    private static func thumbnail(_ rep: NSBitmapImageRep) -> NSImage? {
+        let scale = min(1, 160 / CGFloat(max(rep.pixelsWide, rep.pixelsHigh)))
+        let size = NSSize(width: max(1, CGFloat(rep.pixelsWide) * scale), height: max(1, CGFloat(rep.pixelsHigh) * scale))
+        let img = NSImage(size: size)
+        img.lockFocus()
+        rep.draw(in: NSRect(origin: .zero, size: size))
+        img.unlockFocus()
+        return img
+    }
+
+    // Newest first, no duplicates, at most `limit` entries and `imageLimit` images.
+    static func adding(_ item: ClipItem, to list: [ClipItem]) -> [ClipItem] {
+        var out = [item] + list.filter { !$0.same(as: item) }
+        var images = 0
+        out = out.filter { !$0.isImage || { images += 1; return images <= imageLimit }() }
+        return Array(out.prefix(limit))
     }
 
     static func preview(_ text: String) -> String {
@@ -42,9 +125,25 @@ final class Clipboard: ObservableObject {
         return line.count > 45 ? String(line.prefix(45)) + "…" : line
     }
 
-    func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+    func copy(_ item: ClipItem) {
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        if let text = item.text { pb.setString(text, forType: .string) }
+        else if item.isImage {
+            // The file itself for Finder, PNG for most apps, TIFF for older ones that only read that.
+            let entry = NSPasteboardItem()
+            var rep: NSBitmapImageRep?
+            if let file = item.file, let data = try? Data(contentsOf: file, options: .mappedIfSafe), data.count <= Self.maxImageBytes {
+                entry.setString(file.absoluteString, forType: .fileURL)
+                rep = NSBitmapImageRep(data: data)
+            } else if let png = item.png {
+                entry.setData(png, forType: .png)
+                rep = NSBitmapImageRep(data: png)
+            } else { return }  // the file is gone
+            if item.png == nil, let png = rep?.representation(using: .png, properties: [:]) { entry.setData(png, forType: .png) }
+            if let tiff = rep?.tiffRepresentation { entry.setData(tiff, forType: .tiff) }
+            pb.writeObjects([entry])
+        }
     }
 
     func clear() { items.removeAll() }

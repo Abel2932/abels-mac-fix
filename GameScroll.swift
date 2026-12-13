@@ -68,9 +68,12 @@ func reverseWheel(_ event: CGEvent) {
     guard isMouseWheel(event) else { return }
     for (line, fixed, point) in [(CGEventField.scrollWheelEventDeltaAxis1, CGEventField.scrollWheelEventFixedPtDeltaAxis1, CGEventField.scrollWheelEventPointDeltaAxis1),
                                  (.scrollWheelEventDeltaAxis2, .scrollWheelEventFixedPtDeltaAxis2, .scrollWheelEventPointDeltaAxis2)] {
-        event.setIntegerValueField(line, value: -event.getIntegerValueField(line))
-        event.setDoubleValueField(fixed, value: -event.getDoubleValueField(fixed))
-        event.setIntegerValueField(point, value: -event.getIntegerValueField(point))
+        // Read all three first: setting the line delta also rewrites the other two, so flipping them one by one
+        // would flip those back.
+        let l = event.getIntegerValueField(line), f = event.getDoubleValueField(fixed), p = event.getIntegerValueField(point)
+        event.setIntegerValueField(line, value: -l)
+        event.setDoubleValueField(fixed, value: -f)
+        event.setIntegerValueField(point, value: -p)
     }
 }
 

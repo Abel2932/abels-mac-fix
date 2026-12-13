@@ -1,7 +1,8 @@
 # Abel's Mac Fix
 
 A small menu-bar app for MacBooks that adds the things macOS is missing: trackpad sliders, window tiling and
-snapping, Finder cut and paste, a volume slider for every app, clipboard history, a stay-awake switch and a Shift-scroll fix for games.
+snapping, Finder cut and paste, a volume slider for every app, clipboard history, back and forward on the mouse's side buttons,
+a stay-awake switch and a Shift-scroll fix for games.
 
 ## What it does
 
@@ -23,16 +24,20 @@ snapping, Finder cut and paste, a volume slider for every app, clipboard history
 | **Control + Option + Return** | Fill the screen |
 | **Control + Option + Command + ← / →** | Move to the previous / next screen |
 
+Optional (in Settings): click the Dock icon of the app you're using to hide its windows, like the Windows taskbar.
+Click it again to bring them back.
+
 **Cut and paste files in Finder**: **Command + X**, then **Command + V** in another folder moves the files.
 
 **Volume per app**: a volume slider and output for every app playing sound, e.g. music in your headphones and a
 call on the speakers. Needs macOS 14.2 or later.
 
-**Clipboard history**: your last 25 copied texts, on **Option + Command + C**. Kept in memory only, and passwords
-from password managers are skipped.
+**Clipboard history**: your last 25 copied texts and images (up to 10 images), on **Option + Command + C**. Kept in
+memory only, and passwords from password managers are skipped.
 
-**Mouse fixes**: reverse the mouse wheel without changing the trackpad (in Settings), and stop Shift + wheel
-scrolling sideways in games like Minecraft.
+**Mouse fixes**: the side buttons go back and forward in Finder, Safari, System Settings, the App Store and Music
+(browsers like Chrome already do this themselves). Reverse the mouse wheel without changing the trackpad (in
+Settings), and stop Shift + wheel scrolling sideways in games like Minecraft.
 
 **Stay awake**: for 15 minutes up to 3 hours, even with the lid closed (asks for your password once per app
 launch). It turns off when the time is up, below 20% battery or when the app quits. Don't put the Mac in a bag
@@ -45,7 +50,7 @@ while they work, waits for downloads and Terminal commands, then sleeps. **Claud
 **Updates**: a daily check, and one click installs a new signed version (turn it off in Settings).
 
 **Light on your Mac**: about **12 MB** of memory and **0% CPU** while idle (measured on an Apple Silicon
-MacBook). It only does work while you use a feature.
+MacBook). It only does work while you use a feature. Images in the clipboard history add their size while they're kept.
 
 Everything is turned on or off from the **menu-bar icon**; less-used options are under **Settings…** (Command + ,).
 
@@ -69,7 +74,8 @@ curl -fsSL https://raw.githubusercontent.com/Abel2932/abels-mac-fix/main/install
 ### Then allow it
 
 Open **System Settings → Privacy & Security** and turn on **Abel's Mac Fix** under:
-- **Accessibility**, to change brightness, volume and backlight, tile and snap windows and fix mouse scrolling
+- **Accessibility**, to change brightness, volume and backlight, tile, snap and hide windows, and fix mouse scrolling
+  and side buttons
 - **Input Monitoring**, for the Option + Right Shift shortcut
 - **System Audio Recording** (macOS asks the first time you change an app's volume), so it can turn that
   app's sound up or down. Nothing is recorded or saved.

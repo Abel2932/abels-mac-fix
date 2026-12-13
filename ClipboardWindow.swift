@@ -17,7 +17,7 @@ struct ClipboardView: View {
             } else {
                 ScrollView {
                     LazyVStack(spacing: 6) {
-                        ForEach(clip.items, id: \.self) { text in Row(text: text) { clip.copy(text); copied() } }
+                        ForEach(clip.items) { item in Row(item: item) { clip.copy(item); copied() } }
                     }
                     .padding(10)
                 }
@@ -34,14 +34,22 @@ struct ClipboardView: View {
     }
 
     struct Row: View {
-        let text: String
+        let item: ClipItem
         let pick: () -> Void
 
         var body: some View {
             Button(action: pick) {
-                Text(text.trimmingCharacters(in: .whitespacesAndNewlines))
-                    .lineLimit(3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                Group {
+                    if let text = item.text {
+                        Text(text.trimmingCharacters(in: .whitespacesAndNewlines)).lineLimit(3)
+                    } else if let thumb = item.thumb {
+                        Image(nsImage: thumb).resizable().scaledToFit().frame(maxHeight: 90)
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                    } else {
+                        Text("Image").foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(RowStyle())
             .help("Click to copy")
