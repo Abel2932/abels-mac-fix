@@ -25,7 +25,8 @@ final class AutoAwake: ObservableObject {
 
     private var assertion: IOPMAssertionID = 0
     private var startedLidMode = false
-    private var userTurnedOff = false   // the Stay Awake switch was turned off by hand while a chosen app was running
+    private var userTurnedOff = false   // the Stay Awake switch was turned off by hand during the current task
+    private var passwordDeclined = false  // the password for lid mode was cancelled: don't ask again until the apps quit
     private var taskDone = false        // the chosen apps' task finished; stay asleep-able until a new one starts
     private var doneRequested = false   // finished, but waiting for downloads / Terminal commands
     private var quietSamples = 0
@@ -89,7 +90,8 @@ final class AutoAwake: ObservableObject {
     // A Stay Awake timer picked by hand is running.
     private var manualTimer: Date? { startedLidMode ? nil : StayAwake.until }
 
-    // Called when the Stay Awake switch is turned off by hand: respect that until the chosen apps quit.
+    // Called when the Stay Awake switch is turned off by hand: respect that until a coding agent starts a new task
+    // or the chosen apps quit.
     func userTurnedOffStayAwake() {
         if startedLidMode { userTurnedOff = true; startedLidMode = false }
     }
@@ -104,7 +106,7 @@ final class AutoAwake: ObservableObject {
     private func watchHooks() {
         guard !connected.isEmpty, !apps.isEmpty else { return }
         let start = AgentHook.modified(AgentHook.startFile), done = AgentHook.modified(AgentHook.doneFile)
-        if start > lastStart { lastStart = start; newTask(); check() }
+        if start > lastStart { lastStart = start; userTurnedOff = false; newTask(); check() }
         if done > lastDone { lastDone = done; if stopWhenDone && !taskDone { doneRequested = true; check() } }
     }
 
@@ -133,6 +135,7 @@ final class AutoAwake: ObservableObject {
         let chosen = runningChosen()
         guard let first = chosen.first else {
             userTurnedOff = false
+            passwordDeclined = false
             newTask()
             release()
             status = "The Mac sleeps normally when none of them is running."
@@ -170,10 +173,10 @@ final class AutoAwake: ObservableObject {
                                             IOPMAssertionLevel(kIOPMAssertionLevelOn),
                                             "Abel's Mac Fix: a chosen app is working" as CFString, &assertion)
             }
-        } else if !userTurnedOff, startedLidMode || StayAwake.until == nil {  // don't take over a timer picked by hand
+        } else if !userTurnedOff, !passwordDeclined, startedLidMode || StayAwake.until == nil {  // don't take over a timer picked by hand
             startedLidMode = true
             StayAwake.turnOn(minutes: Self.extendMinutes) { [weak self] ok in
-                if !ok { self?.startedLidMode = false; self?.userTurnedOff = true }  // password cancelled: don't ask again
+                if !ok { self?.startedLidMode = false; self?.passwordDeclined = true }  // password cancelled: don't ask again
             }
         }
     }
