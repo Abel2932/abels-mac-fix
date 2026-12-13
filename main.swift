@@ -164,7 +164,6 @@ func toggleTiling() {
         focusTimer?.invalidate(); focusTimer = nil
         for s in savedFrames { setFrame(s.window, s.frame) }
         savedFrames = []; tiled = false
-        print("restored windows")
     } else {
         savedFrames = movableWindows().compactMap { w in frameOf(w).map { (window: w, frame: $0) } }
         focusedLast()
@@ -177,7 +176,6 @@ func toggleTiling() {
             }
             focusTimer?.tolerance = 0.1
         }
-        print("tiled \(savedFrames.count) windows")
     }
 }
 
@@ -287,9 +285,9 @@ guard let mt = dlopen("/System/Library/PrivateFrameworks/MultitouchSupport.frame
     print("Could not load MultitouchSupport"); exit(1)
 }
 
-// MTTouch is 96 bytes; normalized position x,y are floats at offsets 32 and 36.
+// Normalized touch position x,y are floats at offsets 32 and 36 of the first MTTouch.
 // shortcut: hard-coded private struct layout, re-check if Apple changes it in a future macOS.
-let touchStride = 96, xOffset = 32, yOffset = 36
+let xOffset = 32, yOffset = 36
 
 var tracker = Tracker()
 var tracking = false
@@ -338,7 +336,7 @@ func startTrackpadAndKeys() {
         CGRequestListenEventAccess()  // shows the Input Monitoring prompt
         print("Option + Right Shift waiting for Input Monitoring permission (System Settings > Privacy & Security > Input Monitoring)")
         Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { t in
-            if startKeyTap() { t.invalidate(); print("Option + Right Shift enabled") }
+            if startKeyTap() { t.invalidate() }
         }
     }
     mtDevices = unsafeBitCast(pCreate, to: CreateList.self)().takeRetainedValue() as [AnyObject]
@@ -347,7 +345,6 @@ func startTrackpadAndKeys() {
         unsafeBitCast(pRegister, to: Register.self)(ptr, callback)
         unsafeBitCast(pStart, to: Start.self)(ptr, 0)
     }
-    print("running on \(mtDevices.count) device(s). Hold Option and slide.")
 }
 
 // Saved settings from the menu bar.
@@ -358,7 +355,7 @@ trackpadOn = Pref.bool("trackpadOn", default: true)
 tilingOn = Pref.bool("tilingOn", default: true)
 
 let trusted = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
-print("Accessibility permission: \(trusted ? "OK" : "MISSING - allow it in System Settings > Privacy & Security > Accessibility")")
+if !trusted { print("Accessibility permission missing: allow it in System Settings > Privacy & Security > Accessibility") }
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)  // menu-bar icon only, no Dock icon

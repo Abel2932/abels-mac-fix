@@ -280,7 +280,6 @@ final class AppAudio {
         }
         for (object, route) in routes {
             if let w = wanted[object], w.uid == route.deviceUID { continue }
-            print("audio: stopped routing process \(object)")
             destroy(route)
             routes[object] = nil
         }
@@ -349,7 +348,6 @@ final class AppAudio {
         guard err == noErr else { print("audio: IO failed (\(err))"); destroy(route); return nil }
         err = AudioDeviceStart(route.aggregate, route.proc)
         guard err == noErr else { print("audio: start failed (\(err))"); destroy(route); return nil }
-        print("audio: routing process \(process) to \(deviceUID) at \(Int(gain * 100))%")
         return route
     }
 
