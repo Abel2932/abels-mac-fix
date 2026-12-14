@@ -47,6 +47,10 @@ while it's on.
 while they work, waits for downloads and Terminal commands, then sleeps. **Claude Code**, **Codex** and
 **Gemini CLI** can be connected to say exactly when they're done.
 
+**Screen glow for coding agents**: turn it on in Settings and the edges of the screen pulse **red** when Claude
+Code needs your permission or asks you something, and glow **yellow** for 2 minutes when an agent finishes. It
+only draws on top of the screen and never records it, so it needs no Screen Recording permission.
+
 **Updates**: a daily check, and one click installs a new signed version (turn it off in Settings).
 
 **Light on your Mac**: about **12 MB** of memory and **0% CPU** while idle (measured on an Apple Silicon
@@ -93,6 +97,8 @@ curl -fsSL https://raw.githubusercontent.com/Abel2932/abels-mac-fix/main/uninsta
 Or: choose **Quit Abel's Mac Fix** from the menu-bar icon, turn it off in
 **System Settings → General → Login Items**, and drag it from Applications to the Trash.
 
+If you use the screen glow, turn it off in Settings first: that removes its hooks from Claude Code's settings.
+
 ## Notes
 
 - Reads the trackpad through Apple's private MultitouchSupport framework, and skips in videos and music through the
@@ -102,6 +108,9 @@ Or: choose **Quit Abel's Mac Fix** from the menu-bar icon, turn it off in
 - Connecting a coding tool adds a small hook to its settings file and keeps a copy of the old file next to it.
   Other apps count as done after 10 quiet minutes. A Stay Awake time picked in the menu is never cut short.
 - Codex asks you to review and trust new hooks before it runs them.
+- The screen glow adds a few hooks to Claude Code's settings (turning it off removes them). Sessions that were already
+  open pick them up after a restart. Codex and Gemini CLI only get the yellow glow. The menu's **Hide Screen Glow**
+  clears it; a red glow also clears itself after 15 minutes.
 - After an update, macOS asks for Accessibility and Input Monitoring again.
 - The update check only asks GitHub for the latest version number: no account, and nothing about your Mac is sent.
   Versions before 1.3.0 can't update themselves; download 1.3.0 once and later versions install with one click.

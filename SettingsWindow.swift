@@ -10,6 +10,7 @@ final class SettingsModel: ObservableObject {
     @Published var reverseMouse = GameScroll.reverseMouse { didSet { GameScroll.reverseMouse = reverseMouse } }
     @Published var sideButtons = MouseButtons.enabled { didSet { MouseButtons.enabled = sideButtons } }
     @Published var dockClick = DockClick.enabled { didSet { DockClick.enabled = dockClick } }
+    @Published var agentGlow = AgentGlow.enabled { didSet { AgentGlow.enabled = agentGlow } }
 }
 
 struct SettingsView: View {
@@ -87,6 +88,14 @@ struct SettingsView: View {
                 Text("Stay Awake While These Apps Run")
             } footer: {
                 Text(awake.status).foregroundStyle(.secondary)
+            }
+
+            Section {
+                Toggle("Glow around the screen", isOn: $model.agentGlow)
+            } header: {
+                Text("Coding Agents")
+            } footer: {
+                Text("Pulses red when Claude Code needs your permission or asks you something, and glows yellow for 2 minutes when an agent finishes. Turning it on adds a few hooks to Claude Code's settings; turning it off removes them. Codex and Gemini CLI glow yellow once connected above.").foregroundStyle(.secondary)
             }
 
             if Updater.current != nil {

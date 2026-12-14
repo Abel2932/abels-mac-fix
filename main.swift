@@ -297,6 +297,29 @@ if CommandLine.arguments.contains("--test") {
     assert(Updater.isNewer("1.2.10", than: "1.2.9") && Updater.isNewer("2.0.0", than: "1.9.9"))
     assert(!Updater.isNewer("1.2.2", than: "1.2.2") && !Updater.isNewer("1.2.1", than: "1.2.2"))
     assert(!Updater.verify(zip: Data("zip".utf8), signature: Data(repeating: 1, count: 64), version: "9.9.9"))
+    // screen glow: which agent messages need you, and red beats yellow
+    let msg = { (o: [String: Any]) in try! JSONSerialization.data(withJSONObject: o) }
+    assert(AgentGlow.attention(from: msg(["session_id": "s1", "notification_type": "permission_prompt", "message": "Claude needs your permission to use Bash"])) == "s1")
+    assert(AgentGlow.attention(from: msg(["session_id": "s1", "hook_event_name": "PreToolUse", "tool_name": "AskUserQuestion"])) == "s1")
+    assert(AgentGlow.attention(from: msg(["session_id": "s1", "notification_type": "idle_prompt"])) == nil)
+    assert(AgentGlow.attention(from: msg(["session_id": "s1", "message": "Claude is waiting for your input"])) == nil)
+    assert(AgentGlow.attention(from: Data("not json".utf8)) == nil)
+    assert(AgentGlow.sessionID(Data("abc-123\n".utf8)) == "abc-123")
+    let signal = AgentGlow.split(Data("abc-123\n\n4242".utf8))
+    assert(AgentGlow.sessionID(signal.body) == "abc-123" && signal.pid == 4242)
+    assert(AgentGlow.split(Data("{\"a\":1}".utf8)).pid == nil)                   // an older signal without a process
+    assert(AgentGlow.appPid(getpid()) == nil || AgentGlow.appPid(getpid()) != getpid())  // this test isn't an app
+    for h in AgentHook.glowHooks() { assert(h.command.contains("$PPID")) }
+    let now = Date()
+    assert(AgentGlow.state(waiting: true, doneUntil: now.addingTimeInterval(60), now: now) == .waiting)
+    assert(AgentGlow.state(waiting: false, doneUntil: now.addingTimeInterval(60), now: now) == .done)
+    assert(AgentGlow.state(waiting: false, doneUntil: now.addingTimeInterval(-1), now: now) == .off)
+    // removing the glow hooks keeps everything else
+    let other: [String: Any] = ["hooks": [["type": "command", "command": "touch x"]]]
+    var hooks: [String: Any] = ["Stop": [other], "Keep": "as is"]
+    for h in AgentHook.glowHooks() { hooks[h.event] = (hooks[h.event] as? [Any] ?? []) + [["hooks": [["type": "command", "command": h.command]]]] }
+    let cleaned = AgentHook.withoutGlowHooks(hooks)
+    assert(Set(cleaned.keys) == ["Stop", "Keep"] && (cleaned["Stop"] as? [Any])?.count == 1)
     print("self-check passed")
     exit(0)
 }
@@ -395,6 +418,7 @@ Clipboard.shared.start()
 ClipboardWindow.registerShortcut()
 StayAwake.start()
 AutoAwake.shared.start()
+AgentGlow.shared.start()
 Updater.shared.start()
 if #available(macOS 14.2, *) { AppAudio.shared.start() }
 if trusted {

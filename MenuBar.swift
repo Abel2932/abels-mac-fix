@@ -97,6 +97,9 @@ final class MenuBar: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         addStayAwake(menu)
         menu.addItem(.separator())
+        if AgentGlow.shared.state != .off {
+            add(menu, "Hide Screen Glow") { AgentGlow.shared.dismiss() }
+        }
         if let version = Updater.shared.available {
             add(menu, "Update to \(version)…") { Updater.shared.install() }
         }

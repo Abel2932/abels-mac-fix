@@ -349,10 +349,90 @@ enum AgentHook: String, CaseIterable, Hashable {
         (try? String(contentsOfFile: settingsFile, encoding: .utf8))?.contains("com.trackpadzones.task-done") ?? false
     }
 
-    // Adds the two hooks to the tool's settings, keeping everything already there. A private copy of the old
-    // file is kept next to it.
+    // Adds the two hooks to the tool's settings, keeping everything already there.
     func connect() {
         guard !isConnected else { return }
+        editHooks { hooks in
+            for (event, file) in [(events.start, "task-start"), (events.done, "task-done")] {
+                // Gemini CLI reads a hook's output as JSON, so that one prints an empty object.
+                let command = "touch \"$HOME/Library/Caches/com.trackpadzones.\(file)\"" + (self == .gemini ? "; echo {}" : "")
+                var hook: [String: Any] = ["type": "command", "command": command]
+                if self == .gemini { hook["name"] = "abels-mac-fix-\(file)" }
+                hooks[event] = (hooks[event] as? [Any] ?? []) + [["hooks": [hook]]]
+            }
+        }
+    }
+
+    // ---- the screen-edge glow (Claude Code only) ----
+    // A message that may need you (a permission prompt, a question) is saved whole; it's small and holds no
+    // command output. The others save only the session's id, so the glow knows which session moved on.
+    static let glowMark = "com.trackpadzones.glow-"
+    static func glowHooks() -> [(event: String, matcher: String?, command: String)] {
+        // Each also adds a last line with the agent's process number ($PPID), so the glow knows which app it runs in.
+        let file = { (name: String) in "\"$HOME/Library/Caches/\(glowMark)\(name)\"" }
+        let whole = { (name: String) in "{ cat; printf '\\n%s' \"$PPID\"; } > \(file(name))" }
+        let id = { (name: String) in
+            "{ /usr/bin/plutil -extract session_id raw -o - - 2>/dev/null; printf '\\n%s' \"$PPID\"; } > \(file(name))" }
+        return [("Notification", nil, whole("attention")),
+                ("PreToolUse", "AskUserQuestion", whole("attention")),
+                ("PostToolUse", nil, id("resume")),
+                ("UserPromptSubmit", nil, id("resume")),
+                ("Stop", nil, id("done"))]
+    }
+
+    var hasGlowHooks: Bool {
+        (try? String(contentsOfFile: settingsFile, encoding: .utf8))?.contains(Self.glowMark) ?? false
+    }
+
+    // Adds the glow hooks, replacing ones from an older version. Only when the tool is installed (its settings
+    // folder exists).
+    func updateGlowHooks() {
+        let current = (try? String(contentsOfFile: settingsFile, encoding: .utf8)) ?? ""
+        if hasGlowHooks && Self.glowHooks().allSatisfy({ current.contains(Self.escaped($0.command)) }) { return }
+        removeGlowHooks()
+        addGlowHooks()
+    }
+
+    // A command as it appears inside the settings file's JSON.
+    static func escaped(_ command: String) -> String {
+        let d = (try? JSONSerialization.data(withJSONObject: [command], options: .withoutEscapingSlashes)) ?? Data()
+        return String(String(decoding: d, as: UTF8.self).dropFirst(2).dropLast(2))
+    }
+
+    private func addGlowHooks() {
+        guard self == .claude, !hasGlowHooks,
+              FileManager.default.fileExists(atPath: (settingsFile as NSString).deletingLastPathComponent) else { return }
+        editHooks { hooks in
+            for h in Self.glowHooks() {
+                var entry: [String: Any] = ["hooks": [["type": "command", "command": h.command]]]
+                if let m = h.matcher { entry["matcher"] = m }
+                hooks[h.event] = (hooks[h.event] as? [Any] ?? []) + [entry]
+            }
+        }
+    }
+
+    func removeGlowHooks() {
+        guard hasGlowHooks else { return }
+        editHooks { hooks in hooks = Self.withoutGlowHooks(hooks) }
+    }
+
+    // Drops every hook entry that runs one of the glow commands, and events left with no entries.
+    static func withoutGlowHooks(_ hooks: [String: Any]) -> [String: Any] {
+        var out: [String: Any] = [:]
+        for (event, value) in hooks {
+            guard let list = value as? [Any] else { out[event] = value; continue }
+            let kept = list.filter { entry in
+                let cmds = ((entry as? [String: Any])?["hooks"] as? [Any] ?? []).compactMap { ($0 as? [String: Any])?["command"] as? String }
+                return !cmds.contains { $0.contains(glowMark) }
+            }
+            if !kept.isEmpty { out[event] = kept }
+        }
+        return out
+    }
+
+    // Changes the "hooks" part of the tool's settings, keeping everything else. A private copy of the file as it
+    // was before the first change is kept next to it.
+    private func editHooks(_ change: (inout [String: Any]) -> Void) {
         let fm = FileManager.default
         try? fm.createDirectory(atPath: (settingsFile as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
         var settings: [String: Any] = [:]
@@ -363,20 +443,14 @@ enum AgentHook: String, CaseIterable, Hashable {
             settings = parsed
             // The settings can hold private values, so the copy is readable by this user only, like the original.
             let backup = settingsFile + ".before-abels-mac-fix"
-            fm.createFile(atPath: backup, contents: data, attributes: [.posixPermissions: 0o600])
-            try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: backup)
+            if !fm.fileExists(atPath: backup) {
+                fm.createFile(atPath: backup, contents: data, attributes: [.posixPermissions: 0o600])
+                try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: backup)
+            }
         }
         var hooks = settings["hooks"] as? [String: Any] ?? [:]
-        for (event, file) in [(events.start, "task-start"), (events.done, "task-done")] {
-            // Gemini CLI reads a hook's output as JSON, so that one prints an empty object.
-            let command = "touch \"$HOME/Library/Caches/com.trackpadzones.\(file)\"" + (self == .gemini ? "; echo {}" : "")
-            var hook: [String: Any] = ["type": "command", "command": command]
-            if self == .gemini { hook["name"] = "abels-mac-fix-\(file)" }
-            var list = hooks[event] as? [Any] ?? []
-            list.append(["hooks": [hook]])
-            hooks[event] = list
-        }
-        settings["hooks"] = hooks
+        change(&hooks)
+        settings["hooks"] = hooks.isEmpty ? nil : hooks
         guard let out = try? JSONSerialization.data(withJSONObject: settings,
                                                     options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) else { return }
         try? out.write(to: URL(fileURLWithPath: settingsFile), options: .atomic)
