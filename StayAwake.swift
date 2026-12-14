@@ -13,7 +13,14 @@ enum StayAwake {
     static let heartbeat = "/private/var/run/com.trackpadzones.lid-awake-\(getuid())"
     static let durations: [(short: String, minutes: Int)] = [("15m", 15), ("30m", 30), ("1h", 60), ("2h", 120), ("3h", 180)]
 
-    // The time picked in the menu, used when the switch is turned on.
+    // Turning the switch on without picking a time keeps the Mac awake until it's turned off (or the battery gets
+    // low, or the app quits). The helper only understands an end time, so that's an end time 100 years away.
+    static let untilTurnedOff = 100 * 365 * 24 * 60
+
+    // True while it's on with no time limit.
+    static var isEndless: Bool { until.map { $0.timeIntervalSinceNow > 365 * 24 * 3600 } ?? false }
+
+    // The last time picked in the menu.
     static var chosenMinutes: Int {
         get {
             let saved = (Pref.d.object(forKey: "awakeMinutes") as? Int) ?? 60
@@ -50,9 +57,11 @@ enum StayAwake {
             .contains { $0.contains("SleepDisabled") && $0.hasSuffix("1") }
     }
 
+    static func endDate(minutes: Int) -> Date { Date(timeIntervalSince1970: Double(Int(Date().timeIntervalSince1970) + minutes * 60)) }
+
     static func turnOn(minutes: Int, done: @escaping (Bool) -> Void = { _ in }) {
         let running = helperRunning
-        let end = String(Int(Date().timeIntervalSince1970) + minutes * 60)
+        let end = String(Int(endDate(minutes: minutes).timeIntervalSince1970))
         try? end.write(toFile: flag, atomically: true, encoding: .utf8)
         if running || asking || started { done(true) } else { startHelper(done) }  // a running helper picks up the new time
     }

@@ -39,9 +39,9 @@ memory only, and passwords from password managers are skipped.
 (browsers like Chrome already do this themselves). Reverse the mouse wheel without changing the trackpad (in
 Settings), and stop Shift + wheel scrolling sideways in games like Minecraft.
 
-**Stay awake**: for 15 minutes up to 3 hours, even with the lid closed (asks for your password once per app
-launch). It turns off when the time is up, below 20% battery or when the app quits. Don't put the Mac in a bag
-while it's on.
+**Stay awake**: until you turn it off, or for 15 minutes up to 3 hours, even with the lid closed (asks for your
+password once per app launch). It turns off when you switch it off or the time is up, below 20% battery or when the
+app quits. Don't put the Mac in a bag while it's on.
 
 **Stay awake until the task is done**: in Settings, pick apps (like Terminal or a coding app). The Mac stays awake
 while they work, waits for downloads and Terminal commands, then sleeps. **Claude Code**, **Codex** and

@@ -320,6 +320,9 @@ if CommandLine.arguments.contains("--test") {
     for h in AgentHook.glowHooks() { hooks[h.event] = (hooks[h.event] as? [Any] ?? []) + [["hooks": [["type": "command", "command": h.command]]]] }
     let cleaned = AgentHook.withoutGlowHooks(hooks)
     assert(Set(cleaned.keys) == ["Stop", "Keep"] && (cleaned["Stop"] as? [Any])?.count == 1)
+    // Stay Awake without a timer: far enough ahead to count as "until turned off", small enough for the helper's number check
+    let endless = Int(Date().timeIntervalSince1970) + StayAwake.untilTurnedOff * 60
+    assert(endless > Int(Date().timeIntervalSince1970) + 365 * 24 * 3600 && String(endless).count < 20)
     print("self-check passed")
     exit(0)
 }

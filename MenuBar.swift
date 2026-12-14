@@ -110,30 +110,47 @@ final class MenuBar: NSObject, NSMenuDelegate {
 
     private func addStayAwake(_ menu: NSMenu) {
         let on = StayAwake.isOn
-        var title = "Stay Awake"
-        if on, let until = StayAwake.until {
-            title += " · until " + DateFormatter.localizedString(from: until, dateStyle: .none, timeStyle: .short)
+        // "Stay Awake · until 14:30" for a timer, "Stay Awake · until off" without one.
+        func title(_ until: Date?) -> String {
+            guard let until else { return "Stay Awake" }
+            return until.timeIntervalSinceNow > 365 * 24 * 3600 ? "Stay Awake · until off"
+                : "Stay Awake · until " + DateFormatter.localizedString(from: until, dateStyle: .none, timeStyle: .short)
         }
-        let row = toggle(title, on: on) { wantOn, sw in
+        // The switch alone keeps the Mac awake until it's turned off; picking a time below sets a timer instead.
+        let timers = ButtonRow(frame: NSRect(x: 0, y: 0, width: Self.rowWidth, height: Self.rowHeight))
+        var label: NSTextField?
+        // The menu stays open while these are used, so the title follows straight away.
+        func show(_ until: Date?) { label?.stringValue = title(until) }
+        let row = toggle(title(on ? StayAwake.until : nil), on: on) { wantOn, sw in
+            timers.selected = nil
             if wantOn {
                 AutoAwake.shared.userChoseTimer()
-                StayAwake.turnOn(minutes: StayAwake.chosenMinutes) { ok in if !ok { sw.isOn = false } }
+                show(StayAwake.endDate(minutes: StayAwake.untilTurnedOff))
+                StayAwake.turnOn(minutes: StayAwake.untilTurnedOff) { ok in if !ok { sw.isOn = false; show(nil) } }
             } else {
                 StayAwake.turnOff()
                 AutoAwake.shared.userTurnedOffStayAwake()
+                show(nil)
             }
         }
+        label = row.item.view?.subviews.compactMap { $0 as? NSTextField }.first
         menu.addItem(row.item)
         // Picking a time turns it on for that long (or restarts the timer from now if it's already on).
-        let names = StayAwake.durations.map(\.short)
-        let picked = StayAwake.durations.firstIndex { $0.minutes == StayAwake.chosenMinutes }
-        menu.addItem(buttons(names, selected: picked) { i in
+        // Only a running timer is highlighted.
+        timers.names = StayAwake.durations.map(\.short)
+        timers.selected = on && StayAwake.until != nil && !StayAwake.isEndless
+            ? StayAwake.durations.firstIndex { $0.minutes == StayAwake.chosenMinutes } : nil
+        let timersItem = NSMenuItem()
+        timersItem.view = timers
+        menu.addItem(timersItem)
+        timers.onPick = { i in
             let minutes = StayAwake.durations[i].minutes
             StayAwake.chosenMinutes = minutes
             AutoAwake.shared.userChoseTimer()
             row.switch.isOn = true
-            StayAwake.turnOn(minutes: minutes) { ok in if !ok { row.switch.isOn = false } }
-        })
+            show(StayAwake.endDate(minutes: minutes))
+            StayAwake.turnOn(minutes: minutes) { ok in if !ok { row.switch.isOn = false; timers.selected = nil; show(nil) } }
+        }
     }
 
     private func addAppVolume(_ menu: NSMenu) {
@@ -235,17 +252,6 @@ final class MenuBar: NSObject, NSMenuDelegate {
         let mi = NSMenuItem()
         mi.view = view
         return (mi, sw)
-    }
-
-    // A row of buttons, one of them highlighted.
-    private func buttons(_ names: [String], selected: Int?, _ picked: @escaping (Int) -> Void) -> NSMenuItem {
-        let view = ButtonRow(frame: NSRect(x: 0, y: 0, width: Self.rowWidth, height: Self.rowHeight))
-        view.names = names
-        view.selected = selected
-        view.onPick = picked
-        let mi = NSMenuItem()
-        mi.view = view
-        return mi
     }
 
     // [Title] [icon] ━━━━●━━━━ [icon]. `changed` gets the value while dragging and once more with done = true.

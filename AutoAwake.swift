@@ -154,7 +154,9 @@ final class AutoAwake: ObservableObject {
             }
         }
         if taskDone {
-            if let until = manualTimer {
+            if StayAwake.isEndless && !startedLidMode {
+                status = "\(name)'s task is done. Stay Awake stays on until you turn it off, as you chose."
+            } else if let until = manualTimer {
                 let time = DateFormatter.localizedString(from: until, dateStyle: .none, timeStyle: .short)
                 status = "\(name)'s task is done. Stay Awake stays on until \(time), as you chose."
             } else {
