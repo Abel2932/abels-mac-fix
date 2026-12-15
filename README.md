@@ -1,8 +1,8 @@
 # Abel's Mac Fix
 
 A small menu-bar app for MacBooks that adds the things macOS is missing: trackpad sliders, window tiling and
-snapping, Finder cut and paste, a volume slider for every app, clipboard history, back and forward on the mouse's side buttons,
-a stay-awake switch and a Shift-scroll fix for games.
+snapping, Finder cut and paste, a volume slider for every app, clipboard history, smooth mouse scrolling, back and
+forward on the mouse's side buttons, a stay-awake switch and a Shift-scroll fix for games.
 
 ## What it does
 
@@ -27,15 +27,23 @@ a stay-awake switch and a Shift-scroll fix for games.
 Optional (in Settings): click the Dock icon of the app you're using to hide its windows, like the Windows taskbar.
 Click it again to bring them back.
 
-**Cut and paste files in Finder**: **Command + X**, then **Command + V** in another folder moves the files.
+**Finder**: **Command + X**, then **Command + V** in another folder moves the files. **Option + Command + P** copies
+the full path of the selected files (Show Path Bar stays in Finder's View menu).
 
 **Volume per app**: a volume slider and output for every app playing sound, e.g. music in your headphones and a
 call on the speakers. Needs macOS 14.2 or later.
 
+**Volume per output**: switching to headphones or speakers puts back the volume you last used on them, so
+headphones don't start at full blast.
+
+**Bluetooth off with the lid closed** (in Settings): a closed Mac in your bag can't grab your headphones from your
+phone. Bluetooth comes back on when you open the lid, and stays on while an external screen is connected.
+
 **Clipboard history**: your last 25 copied texts and images (up to 10 images), on **Option + Command + C**. Kept in
 memory only, and passwords from password managers are skipped.
 
-**Mouse fixes**: the side buttons go back and forward in Finder, Safari, System Settings, the App Store and Music
+**Mouse fixes**: smooth scrolling for mouse wheels, with a gentle speed-up when you spin the wheel fast (in
+Settings). The side buttons go back and forward in Finder, Safari, System Settings, the App Store and Music
 (browsers like Chrome already do this themselves). Reverse the mouse wheel without changing the trackpad (in
 Settings), and stop Shift + wheel scrolling sideways in games like Minecraft.
 
@@ -89,6 +97,8 @@ Open **System Settings → Privacy & Security** and turn on **Abel's Mac Fix** u
 - **Input Monitoring**, for the Option + Right Shift shortcut
 - **System Audio Recording** (macOS asks the first time you change an app's volume), so it can turn that
   app's sound up or down. Nothing is recorded or saved.
+- **Bluetooth** (macOS asks when you turn on "Bluetooth off with the lid closed"), so it can switch Bluetooth off
+  and on. It doesn't connect to or scan for any device.
 
 It adds itself to **Login Items** so it starts at every login.
 

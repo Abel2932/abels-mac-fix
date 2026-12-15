@@ -423,6 +423,8 @@ StayAwake.start()
 AutoAwake.shared.start()
 AgentGlow.shared.start()
 Updater.shared.start()
+VolumeMemory.start()
+LidBluetooth.start()
 if #available(macOS 14.2, *) { AppAudio.shared.start() }
 if trusted {
     startTrackpadAndKeys()

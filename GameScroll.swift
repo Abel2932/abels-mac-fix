@@ -12,11 +12,12 @@ import AppKit
 enum GameScroll {
     static var enabled = Pref.bool("gameShiftFix", default: true) { didSet { Pref.set(enabled, "gameShiftFix"); update() } }
     static var reverseMouse = Pref.bool("reverseMouse", default: false) { didSet { Pref.set(reverseMouse, "reverseMouse"); update() } }
+    static var smooth = Pref.bool("smoothScroll", default: false) { didSet { Pref.set(smooth, "smoothScroll"); update() } }
     private static var gameInFront = false { didSet { if gameInFront != oldValue { update() } } }
     private static var tap: CFMachPort?
 
     // Scrolling only passes through this app while one of the fixes needs it.
-    private static var needed: Bool { reverseMouse || (enabled && gameInFront) }
+    private static var needed: Bool { reverseMouse || smooth || (enabled && gameInFront) }
     private static func update() {
         if let tap { CGEvent.tapEnable(tap: tap, enable: needed) }
     }
@@ -36,8 +37,17 @@ enum GameScroll {
                 // Only turn it back on here: turning it off from inside would notify this callback again.
                 if GameScroll.needed, let tap = GameScroll.tap { CGEvent.tapEnable(tap: tap, enable: true) }
             } else {
+                // Our own smooth-scroll steps come back through here: let them pass untouched.
+                if event.getIntegerValueField(.eventSourceUserData) == SmoothScroll.marker { return Unmanaged.passUnretained(event) }
                 if GameScroll.enabled && GameScroll.gameInFront { fixShiftScroll(event) }
                 if GameScroll.reverseMouse { reverseWheel(event) }
+                // Smooth scrolling: the wheel's jump is swallowed and replayed as small steps. Not in games
+                // (the hotbar wants one step per notch) and not with Command/Option/Control held (zooming etc.).
+                if GameScroll.smooth, !GameScroll.gameInFront, isMouseWheel(event),
+                   event.flags.intersection([.maskCommand, .maskAlternate, .maskControl]).isEmpty {
+                    SmoothScroll.add(event)
+                    return nil
+                }
             }
             return Unmanaged.passUnretained(event)
         }, userInfo: nil) else { print("game scroll fix: could not watch the mouse wheel"); return }
@@ -90,4 +100,62 @@ func fixShiftScroll(_ event: CGEvent) {
     event.setIntegerValueField(.scrollWheelEventDeltaAxis2, value: 0)
     event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: 0)
     event.setIntegerValueField(.scrollWheelEventPointDeltaAxis2, value: 0)
+}
+
+// Smooth scrolling for mouse wheels. Each notch normally jumps the page a fixed distance at once; here the distance
+// is added to what's still left to scroll and played out over a few frames, quick at first and easing to a stop.
+// More notches in the same direction add up; turning the wheel the other way cancels what was left.
+enum SmoothScroll {
+    static let marker: Int64 = 0x414D_4658  // set on our own events so the wheel tap lets them through
+    private static var left = (y: 0.0, x: 0.0)
+    private static var flags: CGEventFlags = []
+    private static var timer: DispatchSourceTimer?
+    private static let perNotch = 60.0  // pixels per slow wheel notch
+    private static var lastNotch = 0.0
+
+    static func add(_ e: CGEvent) {
+        // Our own, gentler acceleration: a slow notch moves 60 px; notches in quick succession move up to
+        // 3.5 times that (macOS's own curve jumps far too much on fast spins). Only the event's direction is used.
+        let now = CFAbsoluteTimeGetCurrent(), gap = now - lastNotch
+        lastNotch = now
+        let speedUp = 1 + 2.5 * min(max((0.15 - gap) / 0.13, 0), 1)
+        func distance(_ point: CGEventField, _ line: CGEventField) -> Double {
+            let p = Double(e.getIntegerValueField(point)), l = e.getDoubleValueField(line)
+            let dir = p != 0 ? p : l
+            return dir == 0 ? 0 : (dir < 0 ? -1 : 1) * perNotch * speedUp
+        }
+        let dy = distance(.scrollWheelEventPointDeltaAxis1, .scrollWheelEventFixedPtDeltaAxis1)
+        let dx = distance(.scrollWheelEventPointDeltaAxis2, .scrollWheelEventFixedPtDeltaAxis2)
+        if dy != 0 && (left.y < 0) != (dy < 0) { left.y = 0 }
+        if dx != 0 && (left.x < 0) != (dx < 0) { left.x = 0 }
+        left.y += dy; left.x += dx
+        flags = e.flags
+        if timer == nil {
+            let t = DispatchSource.makeTimerSource(queue: .main)
+            t.schedule(deadline: .now(), repeating: .milliseconds(8))
+            t.setEventHandler(handler: step)
+            t.resume()
+            timer = t
+        }
+    }
+
+    private static func step() {
+        func take(_ v: inout Double) -> Int32 {
+            var s = v * 0.24
+            if abs(s) < 1 { s = abs(v) < 1 ? v : (v < 0 ? -1 : 1) }
+            let whole = s.rounded(.towardZero)
+            v -= whole
+            return Int32(whole)
+        }
+        let sy = take(&left.y), sx = take(&left.x)
+        if sy != 0 || sx != 0, let e = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: sy, wheel2: sx, wheel3: 0) {
+            e.setIntegerValueField(.eventSourceUserData, value: marker)
+            e.flags = flags
+            e.post(tap: .cgSessionEventTap)
+        }
+        if abs(left.y) < 1 && abs(left.x) < 1 {
+            left = (0, 0)
+            timer?.cancel(); timer = nil
+        }
+    }
 }

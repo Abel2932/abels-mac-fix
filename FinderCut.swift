@@ -4,9 +4,14 @@ import Carbon.HIToolbox
 // Cut and paste files in Finder, like on Windows: Command + X marks the selected files, Command + V in another
 // folder moves them there. While you rename a file or type in a search field, both keys work on text as usual.
 // The keys are only taken while Finder is the app in front.
+//
+// Copy a file's path: Option + Command + P copies the full path of the selected files (one per line), using
+// Finder's own "Copy as Pathname". It replaces Finder's shortcut for View > Show Path Bar (the menu still works).
 enum FinderCut {
     static var enabled = Pref.bool("finderCutOn", default: true) { didSet { Pref.set(enabled, "finderCutOn"); update() } }
+    static var pathOn = Pref.bool("finderPathOn", default: true) { didSet { Pref.set(pathOn, "finderPathOn"); update() } }
     private static var ids: [UInt32] = []
+    private static var registered = (cut: false, path: false)
     private static var cutCount = -1  // the clipboard's change count right after a cut, -1 when nothing is cut
     private static var observer: NSObjectProtocol?
 
@@ -17,14 +22,22 @@ enum FinderCut {
     }
 
     private static func update() {
-        let want = enabled && AXIsProcessTrusted()
-            && NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder"
-        if want == !ids.isEmpty { return }
+        let finder = AXIsProcessTrusted() && NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder"
+        let want = (cut: enabled && finder, path: pathOn && finder)
+        if want == registered { return }
         ids.forEach(HotKeys.unregister)
         ids = []
-        guard want else { return }
-        if let id = HotKeys.register(kVK_ANSI_X, cmdKey, cut) { ids.append(id) }
-        if let id = HotKeys.register(kVK_ANSI_V, cmdKey, paste) { ids.append(id) }
+        registered = want
+        if want.cut {
+            if let id = HotKeys.register(kVK_ANSI_X, cmdKey, cut) { ids.append(id) }
+            if let id = HotKeys.register(kVK_ANSI_V, cmdKey, paste) { ids.append(id) }
+        }
+        if want.path, let id = HotKeys.register(kVK_ANSI_P, cmdKey | optionKey, copyPath) { ids.append(id) }
+    }
+
+    private static func copyPath() {
+        if typingText() { press(kVK_ANSI_P, [.maskCommand, .maskAlternate]); return }
+        press(kVK_ANSI_C, [.maskCommand, .maskAlternate])  // Finder's own "Copy as Pathname"
     }
 
     private static func cut() {

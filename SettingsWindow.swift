@@ -8,6 +8,10 @@ final class SettingsModel: ObservableObject {
     @Published var snapOn = WindowSnap.enabled { didSet { WindowSnap.enabled = snapOn } }
     @Published var finderCutOn = FinderCut.enabled { didSet { FinderCut.enabled = finderCutOn } }
     @Published var reverseMouse = GameScroll.reverseMouse { didSet { GameScroll.reverseMouse = reverseMouse } }
+    @Published var smoothScroll = GameScroll.smooth { didSet { GameScroll.smooth = smoothScroll } }
+    @Published var finderPathOn = FinderCut.pathOn { didSet { FinderCut.pathOn = finderPathOn } }
+    @Published var rememberVolume = VolumeMemory.enabled { didSet { VolumeMemory.enabled = rememberVolume } }
+    @Published var lidBluetooth = LidBluetooth.enabled { didSet { LidBluetooth.enabled = lidBluetooth } }
     @Published var sideButtons = MouseButtons.enabled { didSet { MouseButtons.enabled = sideButtons } }
     @Published var dockClick = DockClick.enabled { didSet { DockClick.enabled = dockClick } }
     @Published var agentGlow = AgentGlow.enabled { didSet { AgentGlow.enabled = agentGlow } }
@@ -18,8 +22,10 @@ struct SettingsView: View {
     @ObservedObject var awake = AutoAwake.shared
     @ObservedObject var updater = Updater.shared
 
+    // Tabs keep each page short enough to fit without scrolling.
     var body: some View {
-        Form {
+        TabView {
+            Form {
             Section {
                 Toggle("Window snapping shortcuts", isOn: $model.snapOn)
                 Group {
@@ -32,25 +38,49 @@ struct SettingsView: View {
             } header: {
                 Text("Windows")
             } footer: {
-                Text("Clicking the icon of the app you're using hides its windows. Click it again to bring them back.").foregroundStyle(.secondary)
+                Text("Click again to bring the windows back.").foregroundStyle(.secondary)
             }
 
             Section {
                 Toggle("Cut and paste files", isOn: $model.finderCutOn)
                 shortcut("Cut, then move here", "⌘", "X  ⌘ V").opacity(model.finderCutOn ? 1 : 0.4)
+                Toggle("Copy a file's path", isOn: $model.finderPathOn)
+                shortcut("Copy path", "⌥⌘", "P").opacity(model.finderPathOn ? 1 : 0.4)
             } header: {
                 Text("Finder")
+            } footer: {
+                Text("Show Path Bar stays in Finder's View menu.").foregroundStyle(.secondary)
             }
 
+            }
+            .formStyle(.grouped)
+            .tabItem { Label("Windows", systemImage: "macwindow") }
+
+            Form {
             Section {
+                Toggle("Smooth scrolling", isOn: $model.smoothScroll)
                 Toggle("Reverse mouse scrolling", isOn: $model.reverseMouse)
                 Toggle("Side buttons go back and forward", isOn: $model.sideButtons)
             } header: {
                 Text("Mouse")
             } footer: {
-                Text("Reversing only changes the mouse wheel; the trackpad keeps the direction set in System Settings. The side buttons work in Finder, Safari, System Settings, the App Store and Music.").foregroundStyle(.secondary)
+                Text("Only the mouse wheel changes, not the trackpad. Smooth scrolling is off in games.").foregroundStyle(.secondary)
             }
 
+            Section {
+                Toggle("Remember the volume of each output", isOn: $model.rememberVolume)
+                Toggle("Turn Bluetooth off when the lid is closed", isOn: $model.lidBluetooth)
+            } header: {
+                Text("Sound and Bluetooth")
+            } footer: {
+                Text("Bluetooth comes back when you open the lid.").foregroundStyle(.secondary)
+            }
+
+            }
+            .formStyle(.grouped)
+            .tabItem { Label("Mouse & Sound", systemImage: "computermouse") }
+
+            Form {
             Section {
                 if awake.apps.isEmpty {
                     Text("No apps chosen").foregroundStyle(.secondary)
@@ -95,10 +125,16 @@ struct SettingsView: View {
             } header: {
                 Text("Coding Agents")
             } footer: {
-                Text("Pulses red when Claude Code needs your permission or asks you something, and glows yellow for 2 minutes when an agent finishes. Turning it on adds a few hooks to Claude Code's settings; turning it off removes them. Codex and Gemini CLI glow yellow once connected above.").foregroundStyle(.secondary)
+                Text("Red when an agent needs you, yellow when it's done.").foregroundStyle(.secondary)
             }
 
+            }
+            .formStyle(.grouped)
+            .tabItem { Label("Stay Awake", systemImage: "moon.zzz") }
+
+            // Only the downloaded app updates itself, so a copy built from source gets no Updates tab.
             if Updater.current != nil {
+            Form {
                 Section {
                     Toggle("Check for updates daily", isOn: $updater.enabled)
                     HStack {
@@ -115,10 +151,11 @@ struct SettingsView: View {
                     Text("Updates")
                 }
             }
+            .formStyle(.grouped)
+            .tabItem { Label("Updates", systemImage: "arrow.down.circle") }
+            }
         }
-        .formStyle(.grouped)
-        .frame(width: 460)
-        .frame(minHeight: 560)
+        .frame(width: 460, height: 470)
     }
 
     // One choice for "stop when done" and what happens then.
@@ -150,8 +187,8 @@ enum SettingsWindow {
 
     static func show() {
         if window == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 640),
-                             styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 470),
+                             styleMask: [.titled, .closable], backing: .buffered, defer: false)
             w.title = "Abel's Mac Fix Settings"
             w.isReleasedWhenClosed = false
             w.contentView = NSHostingView(rootView: SettingsView())
