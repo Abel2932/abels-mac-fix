@@ -425,6 +425,10 @@ AgentGlow.shared.start()
 Updater.shared.start()
 VolumeMemory.start()
 LidBluetooth.start()
+HoldToQuit.start()
+#if DEV
+Dev.start()
+#endif
 if #available(macOS 14.2, *) { AppAudio.shared.start() }
 if trusted {
     startTrackpadAndKeys()

@@ -6,15 +6,13 @@ import IOKit.pwr_mgt
 // Stay awake while chosen apps are running (e.g. a long build or a coding agent), and let the Mac sleep once their
 // task is done. "Done" comes from a coding agent itself (a hook that runs when it finishes) or, for any other app,
 // from the app being quiet for 10 minutes. Before sleeping it also waits for downloads and Terminal commands.
-// Normally this only stops idle sleep (no password). With "lid closed too" it uses Stay Awake's lid-closed mode,
-// which asks for the password when it starts.
+// It always uses Stay Awake's lid-closed mode, so closing the lid never stops the work; that asks for the password
+// once per app launch. Connected coding agents (Claude Code, Codex, Gemini CLI) keep the Mac awake while they work
+// even with no apps chosen.
 final class AutoAwake: ObservableObject {
     static let shared = AutoAwake()
 
     @Published private(set) var apps: [String] = Pref.d.stringArray(forKey: "awakeApps") ?? []  // bundle IDs
-    @Published var lidClosed = Pref.bool("awakeLidClosed", default: false) {
-        didSet { Pref.set(lidClosed, "awakeLidClosed"); release(); check() }
-    }
     @Published var stopWhenDone = Pref.bool("awakeStopWhenDone", default: true) {
         didSet { Pref.set(stopWhenDone, "awakeStopWhenDone"); taskDone = false; check() }
     }
@@ -23,7 +21,6 @@ final class AutoAwake: ObservableObject {
     @Published private(set) var status = ""
     @Published private(set) var connected: Set<AgentHook> = Set(AgentHook.allCases.filter(\.isConnected))
 
-    private var assertion: IOPMAssertionID = 0
     private var startedLidMode = false
     private var userTurnedOff = false   // the Stay Awake switch was turned off by hand during the current task
     private var passwordDeclined = false  // the password for lid mode was cancelled: don't ask again until the apps quit
@@ -104,14 +101,18 @@ final class AutoAwake: ObservableObject {
     }
 
     private func watchHooks() {
-        guard !connected.isEmpty, !apps.isEmpty else { return }
+        guard !connected.isEmpty else { return }
         let start = AgentHook.modified(AgentHook.startFile), done = AgentHook.modified(AgentHook.doneFile)
         if start > lastStart { lastStart = start; userTurnedOff = false; newTask(); check() }
         if done > lastDone { lastDone = done; if stopWhenDone && !taskDone { doneRequested = true; check() } }
     }
 
-    // A coding agent's task is in progress: started after the last finish.
-    private var agentWorking: Bool { !connected.isEmpty && lastStart > lastDone }
+    // A coding agent's task is in progress: started after the last finish. A start with no finish for 3 hours
+    // (the agent was killed, so its finish hook never ran) stops counting, so the Mac can't stay up forever.
+    private static let agentMaxHours = 3.0
+    private var agentWorking: Bool {
+        !connected.isEmpty && lastStart > lastDone && Date().timeIntervalSince(lastStart) < Self.agentMaxHours * 3600
+    }
 
     private func runningChosen() -> [NSRunningApplication] {
         NSWorkspace.shared.runningApplications.filter { app in app.bundleIdentifier.map(apps.contains) ?? false }
@@ -133,6 +134,13 @@ final class AutoAwake: ObservableObject {
     // ---- keeping the Mac awake ----
     private func check() {
         let chosen = runningChosen()
+        // A connected coding agent always keeps the Mac awake while it works, with the lid closed too, whether or
+        // not any app is chosen above, so closing the lid never stops an agent mid-task.
+        if agentWorking && chosen.isEmpty {
+            status = "Keeping the Mac awake while a coding agent works, lid closed too."
+            hold()
+            return
+        }
         guard let first = chosen.first else {
             userTurnedOff = false
             passwordDeclined = false
@@ -169,13 +177,7 @@ final class AutoAwake: ObservableObject {
     }
 
     private func hold() {
-        if !lidClosed {
-            if assertion == 0 {
-                IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep as CFString,
-                                            IOPMAssertionLevel(kIOPMAssertionLevelOn),
-                                            "Abel's Mac Fix: a chosen app is working" as CFString, &assertion)
-            }
-        } else if !userTurnedOff, !passwordDeclined, startedLidMode || StayAwake.until == nil {  // don't take over a timer picked by hand
+        if !userTurnedOff, !passwordDeclined, startedLidMode || StayAwake.until == nil {  // don't take over a timer picked by hand
             startedLidMode = true
             StayAwake.turnOn(minutes: Self.extendMinutes) { [weak self] ok in
                 if !ok { self?.startedLidMode = false; self?.passwordDeclined = true }  // password cancelled: don't ask again
@@ -184,7 +186,6 @@ final class AutoAwake: ObservableObject {
     }
 
     private func release() {
-        if assertion != 0 { IOPMAssertionRelease(assertion); assertion = 0 }
         if startedLidMode { StayAwake.turnOff(); startedLidMode = false }
     }
 

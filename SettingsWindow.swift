@@ -8,10 +8,14 @@ final class SettingsModel: ObservableObject {
     @Published var snapOn = WindowSnap.enabled { didSet { WindowSnap.enabled = snapOn } }
     @Published var finderCutOn = FinderCut.enabled { didSet { FinderCut.enabled = finderCutOn } }
     @Published var reverseMouse = GameScroll.reverseMouse { didSet { GameScroll.reverseMouse = reverseMouse } }
+    @Published var gameFix = GameScroll.enabled { didSet { GameScroll.enabled = gameFix } }
+    @Published var tiling = tilingOn { didSet { tilingOn = tiling; Pref.set(tiling, "tilingOn"); if !tiling && tiled { toggleTiling() } } }
     @Published var smoothScroll = GameScroll.smooth { didSet { GameScroll.smooth = smoothScroll } }
     @Published var finderPathOn = FinderCut.pathOn { didSet { FinderCut.pathOn = finderPathOn } }
     @Published var rememberVolume = VolumeMemory.enabled { didSet { VolumeMemory.enabled = rememberVolume } }
     @Published var lidBluetooth = LidBluetooth.enabled { didSet { LidBluetooth.enabled = lidBluetooth } }
+    @Published var holdToQuit = HoldToQuit.enabled { didSet { HoldToQuit.enabled = holdToQuit } }
+    @Published var dockPopup = DockPopup.enabled { didSet { DockPopup.enabled = dockPopup } }
     @Published var sideButtons = MouseButtons.enabled { didSet { MouseButtons.enabled = sideButtons } }
     @Published var dockClick = DockClick.enabled { didSet { DockClick.enabled = dockClick } }
     @Published var agentGlow = AgentGlow.enabled { didSet { AgentGlow.enabled = agentGlow } }
@@ -27,7 +31,8 @@ struct SettingsView: View {
         TabView {
             Form {
             Section {
-                Toggle("Window snapping shortcuts", isOn: $model.snapOn)
+                Toggle("Fit all windows", isOn: $model.tiling)
+                shortcut("Fit all windows (again to undo)", "⌥", "Right ⇧").opacity(model.tiling ? 1 : 0.4)
                 Group {
                     shortcut("Left or right half", "⌃⌥", "← →")
                     shortcut("Fill the screen", "⌃⌥", "↩")
@@ -35,10 +40,12 @@ struct SettingsView: View {
                 }
                 .opacity(model.snapOn ? 1 : 0.4)
                 Toggle("Click an app's Dock icon to hide it", isOn: $model.dockClick)
+                Toggle("Instant Dock popup", isOn: $model.dockPopup)
+                Toggle("Hold ⌘Q to quit", isOn: $model.holdToQuit)
             } header: {
                 Text("Windows")
             } footer: {
-                Text("Click again to bring the windows back.").foregroundStyle(.secondary)
+                Text("Click a Dock icon again to bring the windows back. The hidden Dock appears at once. A quick ⌘Q does nothing; hold it half a second.").foregroundStyle(.secondary)
             }
 
             Section {
@@ -59,12 +66,13 @@ struct SettingsView: View {
             Form {
             Section {
                 Toggle("Smooth scrolling", isOn: $model.smoothScroll)
+                Toggle("Shift-scroll fix in games", isOn: $model.gameFix)
                 Toggle("Reverse mouse scrolling", isOn: $model.reverseMouse)
                 Toggle("Side buttons go back and forward", isOn: $model.sideButtons)
             } header: {
                 Text("Mouse")
             } footer: {
-                Text("Only the mouse wheel changes, not the trackpad. Smooth scrolling is off in games.").foregroundStyle(.secondary)
+                Text("Only the mouse wheel changes, not the trackpad. Smooth scrolling is off in games; the game fix stops Shift + wheel scrolling sideways.").foregroundStyle(.secondary)
             }
 
             Section {
@@ -94,7 +102,6 @@ struct SettingsView: View {
                     }
                 }
                 Button("Add App…") { chooseApp() }
-                Toggle("Also with the lid closed (asks for your password)", isOn: $awake.lidClosed)
                 Picker("When the task is done", selection: whenDone) {
                     Text("Keep awake").tag(0)
                     Text("Let it sleep").tag(1)
@@ -117,7 +124,7 @@ struct SettingsView: View {
             } header: {
                 Text("Stay Awake While These Apps Run")
             } footer: {
-                Text(awake.status).foregroundStyle(.secondary)
+                Text((awake.status.isEmpty ? "" : awake.status + " ") + "Works with the lid closed (asks for your password once per launch). Connected coding agents always keep the Mac awake while they work.").foregroundStyle(.secondary)
             }
 
             Section {

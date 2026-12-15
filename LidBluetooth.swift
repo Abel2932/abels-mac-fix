@@ -60,6 +60,8 @@ enum LidBluetooth {
     }
 
     static func check() {
+        guard enabled || turnedOff else { return }
+        print("bluetooth: lid \(lidClosed ? "closed" : "open"), \(btPowerState() == 1 ? "on" : "off")\(externalScreen ? ", external screen" : "")")
         if lidClosed {
             guard enabled, !turnedOff, !externalScreen, btPowerState() == 1 else { return }
             btSetPowerState(0)

@@ -83,12 +83,8 @@ final class MenuBar: NSObject, NSMenuDelegate {
         menu.addItem(speedRow)
         menu.addItem(previewItem)
         menu.addItem(.separator())
-        menu.addItem(toggle("Window Tiling", on: tilingOn) { on, _ in
-            tilingOn = on; Pref.set(on, "tilingOn")
-            if !on && tiled { toggleTiling() }
-        }.item)
-        menu.addItem(toggle("Game Shift-Scroll Fix", on: GameScroll.enabled) { on, _ in
-            GameScroll.enabled = on
+        menu.addItem(toggle("Window Snapping", on: WindowSnap.enabled) { on, _ in
+            WindowSnap.enabled = on; SettingsModel.shared.snapOn = on
         }.item)
 
         addAppVolume(menu)
@@ -105,6 +101,9 @@ final class MenuBar: NSObject, NSMenuDelegate {
         }
         let settings = add(menu, "Settings…") { SettingsWindow.show() }
         settings.keyEquivalent = ","
+        #if DEV
+        Dev.addMenuItems { title, run in _ = self.add(menu, title, run) }
+        #endif
         add(menu, "Quit Abel's Mac Fix") { NSApp.terminate(nil) }
     }
 

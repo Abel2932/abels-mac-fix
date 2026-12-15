@@ -27,6 +27,10 @@ forward on the mouse's side buttons, a stay-awake switch and a Shift-scroll fix 
 Optional (in Settings): click the Dock icon of the app you're using to hide its windows, like the Windows taskbar.
 Click it again to bring them back.
 
+Also optional (in Settings): **hold Command + Q** for half a second to quit, so a quick press can't close an app by
+accident, and an **instant Dock**: the hidden Dock appears the moment the pointer reaches it (in full screen, aim for
+the middle of the bottom edge).
+
 **Finder**: **Command + X**, then **Command + V** in another folder moves the files. **Option + Command + P** copies
 the full path of the selected files (Show Path Bar stays in Finder's View menu).
 
@@ -52,8 +56,9 @@ password once per app launch). It turns off when you switch it off or the time i
 app quits. Don't put the Mac in a bag while it's on.
 
 **Stay awake until the task is done**: in Settings, pick apps (like Terminal or a coding app). The Mac stays awake
-while they work, waits for downloads and Terminal commands, then sleeps. **Claude Code**, **Codex** and
-**Gemini CLI** can be connected to say exactly when they're done.
+while they work, even with the lid closed, waits for downloads and Terminal commands, then sleeps. **Claude Code**,
+**Codex** and **Gemini CLI** can be connected to say exactly when they're done; once connected, they keep the Mac
+awake whenever they're working, even with no apps picked.
 
 **Screen glow for coding agents**: turn it on in Settings and the edges of the screen pulse **red** when Claude
 Code needs your permission or asks you something, and glow **yellow** for 2 minutes when an agent finishes. It
