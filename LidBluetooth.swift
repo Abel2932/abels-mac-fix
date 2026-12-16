@@ -16,6 +16,7 @@ enum LidBluetooth {
     private static var port: IONotificationPortRef?
     private static var notifier: io_object_t = 0
     private static var central: CBCentralManager?
+    private static var lastLog = ""
 
     // macOS hides the Bluetooth state from apps without Bluetooth permission, and only the public Bluetooth
     // framework asks for it: opening it once shows the "allow Bluetooth" prompt.
@@ -61,7 +62,8 @@ enum LidBluetooth {
 
     static func check() {
         guard enabled || turnedOff else { return }
-        print("bluetooth: lid \(lidClosed ? "closed" : "open"), \(btPowerState() == 1 ? "on" : "off")\(externalScreen ? ", external screen" : "")")
+        let line = "bluetooth: lid \(lidClosed ? "closed" : "open"), \(btPowerState() == 1 ? "on" : "off")\(externalScreen ? ", external screen" : "")"
+        if line != lastLog { print(line); lastLog = line }
         if lidClosed {
             guard enabled, !turnedOff, !externalScreen, btPowerState() == 1 else { return }
             btSetPowerState(0)
