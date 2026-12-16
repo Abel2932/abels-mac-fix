@@ -24,6 +24,18 @@ forward on the mouse's side buttons, a stay-awake switch and a Shift-scroll fix 
 | **Control + Option + Return** | Fill the screen |
 | **Control + Option + Command + ← / →** | Move to the previous / next screen |
 
+**One-handed tiling** (off by default; switch it on in the menu): hold the **right Option** key, which sits next to
+the arrow keys, and press an arrow with the same hand.
+
+| Shortcut | Does |
+|---|---|
+| **Right Option + ← / →** | Left / right half |
+| **Right Option + ↑** | Fill the screen; press again to put it back |
+| **Right Option + ↓** | Swap the two windows of a split screen |
+
+While it's on, the right Option key no longer jumps between words in text (Option + arrow); the left Option key
+still does, and the Control + Option shortcuts keep working.
+
 Optional (in Settings): click the Dock icon of the app you're using to hide its windows, like the Windows taskbar.
 Click it again to bring them back.
 
@@ -99,6 +111,7 @@ curl -fsSL https://raw.githubusercontent.com/Abel2932/abels-mac-fix/main/install
 
 Open **System Settings → Privacy & Security** and turn on **Abel's Mac Fix** under:
 - **Accessibility**, to change brightness, volume and backlight, tile, snap and hide windows, and fix mouse scrolling
+  (with one-handed tiling on, also to catch Right Option + arrow presses: only those four, never anything else you type)
   and side buttons
 - **Input Monitoring**, for the Option + Right Shift shortcut
 - **System Audio Recording** (macOS asks the first time you change an app's volume), so it can turn that

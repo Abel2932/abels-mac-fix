@@ -86,6 +86,13 @@ final class MenuBar: NSObject, NSMenuDelegate {
         menu.addItem(toggle("Window Snapping", on: WindowSnap.enabled) { on, _ in
             WindowSnap.enabled = on; SettingsModel.shared.snapOn = on
         }.item)
+        // Turning it on first closes the menu and explains the side effect; it only turns on after "Turn On".
+        menu.addItem(toggle("One-Handed Tiling", on: OneHandTiling.enabled) { [weak menu] on, sw in
+            guard on else { OneHandTiling.enabled = false; return }
+            sw.isOn = false
+            menu?.cancelTracking()
+            DispatchQueue.main.async { if OneHandTiling.confirmTurnOn() { OneHandTiling.enabled = true } }
+        }.item)
 
         addAppVolume(menu)
         menu.addItem(.separator())

@@ -194,6 +194,23 @@ let keyCallback: CGEventTapCallBack = { _, type, event, _ in
 // ---- self-check: `trackpad-zones --test` (abels-mac-fix in the app) ----
 if CommandLine.arguments.contains("--test") {
     assert(zoneAt(x: 0.05, y: 0.5) == .left)
+    // One-handed tiling: only the right Option key alone, with an arrow
+    let rOpt = CGEventFlags(rawValue: CGEventFlags.maskAlternate.rawValue | 0x40), lOpt = CGEventFlags(rawValue: CGEventFlags.maskAlternate.rawValue | 0x20)
+    assert(OneHandTiling.isOurs(keycode: 123, flags: rOpt))
+    assert(OneHandTiling.isOurs(keycode: 125, flags: rOpt))
+    assert(WindowSnap.overlap(CGRect(x: 0, y: 0, width: 50, height: 100), CGRect(x: 0, y: 0, width: 50, height: 100)) == 1)
+    assert(WindowSnap.overlap(CGRect(x: 0, y: 0, width: 25, height: 100), CGRect(x: 0, y: 0, width: 50, height: 100)) == 0.5)
+    assert(WindowSnap.overlap(CGRect(x: 60, y: 0, width: 40, height: 100), CGRect(x: 0, y: 0, width: 50, height: 100)) == 0)
+    let half = CGRect(x: 0, y: 0, width: 500, height: 800)
+    assert(WindowSnap.fills(CGRect(x: 0, y: 0, width: 498, height: 795), half))      // snapped half, rounded by the app
+    assert(!WindowSnap.fills(CGRect(x: 0, y: 0, width: 1000, height: 800), half))    // full screen
+    assert(!WindowSnap.fills(CGRect(x: 0, y: 0, width: 250, height: 400), half))     // grid cell
+    assert(WindowSnap.centred(in: CGRect(x: 0, y: 25, width: 1200, height: 900)) == CGRect(x: 200, y: 175, width: 800, height: 600))
+    assert(!OneHandTiling.isOurs(keycode: 123, flags: lOpt))
+    assert(!OneHandTiling.isOurs(keycode: 123, flags: CGEventFlags(rawValue: rOpt.rawValue | 0x20)))
+    assert(!OneHandTiling.isOurs(keycode: 123, flags: rOpt.union(.maskShift)))
+    assert(!OneHandTiling.isOurs(keycode: 123, flags: rOpt.union(.maskCommand)))
+    assert(!OneHandTiling.isOurs(keycode: 0, flags: rOpt))
     assert(zoneAt(x: 0.95, y: 0.5) == .right)
     assert(zoneAt(x: 0.5, y: 0.1) == .bottom)
     assert(zoneAt(x: 0.5, y: 0.5) == .none)
@@ -388,6 +405,7 @@ func startTrackpadAndKeys() {
     MouseButtons.start()
     DockClick.start()
     WindowSnap.apply()
+    OneHandTiling.apply()
     FinderCut.start()
     if !startKeyTap() {
         CGRequestListenEventAccess()  // shows the Input Monitoring prompt
