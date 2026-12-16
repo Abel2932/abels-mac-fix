@@ -66,8 +66,9 @@ only draws on top of the screen and never records it, so it needs no Screen Reco
 
 **Updates**: a daily check, and one click installs a new signed version (turn it off in Settings).
 
-**Light on your Mac**: about **12 MB** of memory and **0% CPU** while idle (measured on an Apple Silicon
-MacBook). It only does work while you use a feature. Images in the clipboard history add their size while they're kept.
+**Light on your Mac**: about **12 MB** of memory when it starts and close to **0% CPU** while idle (measured on an
+Apple Silicon MacBook). It only does work while you use a feature. Copying big screenshots raises its memory use, often
+to 50–100 MB, because the clipboard history keeps the last 10 images; turning the clipboard history off avoids that.
 
 Everything is turned on or off from the **menu-bar icon**; less-used options are under **Settings…** (Command + ,).
 
