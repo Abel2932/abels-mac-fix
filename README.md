@@ -75,11 +75,11 @@ Everything is turned on or off from the **menu-bar icon**; less-used options are
 
 Works on macOS 13 Ventura or later, on Apple Silicon and Intel Macs.
 
-**Virus check:** version 1.4.1 was scanned on VirusTotal and **none of the 63 antivirus engines flagged it**.
-See the [full VirusTotal report](https://www.virustotal.com/gui/file/c9592a40f2f99dd74b886db31d0ce65c66a73f32270d29ce483c1034c51147e9);
-its SHA-256 matches the one in the [1.4.1 release notes](https://github.com/Abel2932/abels-mac-fix/releases/tag/v1.4.1).
+**Virus check:** version 1.6.0 was scanned on VirusTotal and **none of the 64 antivirus engines flagged it**.
+See the [full VirusTotal report](https://www.virustotal.com/gui/file/e5ab420cbedd1ba4556e6ec768fd4016f41e445c5e4dee03487d279258ccdef9);
+its SHA-256 matches the one in the [1.6.0 release notes](https://github.com/Abel2932/abels-mac-fix/releases/tag/v1.6.0).
 
-![VirusTotal: 0 of 63 security vendors flagged Abel's Mac Fix 1.4.1](images/virustotal-1.4.1.png)
+![VirusTotal: 0 of 64 security vendors flagged Abel's Mac Fix 1.6.0](images/virustotal-1.6.0.png)
 
 ### Download
 
