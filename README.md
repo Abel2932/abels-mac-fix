@@ -6,83 +6,166 @@ forward on the mouse's side buttons, a stay-awake switch and a Shift-scroll fix 
 
 ## What it does
 
-**Trackpad sliders**: hold **Option** and slide one finger on the trackpad.
+Everything is switched on or off from the **menu-bar icon**; less-used options are under **Settings…**
+(Command + ,). Each feature below says whether it's on when you first install the app.
+
+### Trackpad sliders *(on)*
+
+Hold **Option** and slide one finger along an edge of the trackpad. The normal macOS volume and brightness
+pictures appear, just as if you'd pressed the F-keys.
 
 | Where | Slide | Changes |
 |---|---|---|
 | Left edge | up / down | Screen brightness |
 | Right edge | up / down | Volume |
 | Bottom middle | left / right | Keyboard backlight |
-| Top middle | left / right | Skip back / forward 5 seconds in what's playing |
+| Top middle | left / right | Skip back / forward 5 seconds in what's playing (Music, Spotify, a video in the browser…) |
 
-**Windows**
+- The middle of the trackpad does nothing, so normal pointing and clicking with Option held still work.
+- Two sliders in the menu change how it feels: **Size** makes the edge strips wider or narrower, **Speed** sets
+  how far you slide for one step. While you drag either one, a small picture of the trackpad shows the strips.
+
+### Window tiling and snapping *(on)*
 
 | Shortcut | Does |
 |---|---|
-| **Option + Right Shift** | Fit all windows on the screen (press again to undo) |
-| **Control + Option + ← / →** | Left / right half |
-| **Control + Option + Return** | Fill the screen |
-| **Control + Option + Command + ← / →** | Move to the previous / next screen |
+| **Option + Right Shift** | Fit every window on the screen; press again to put them all back |
+| **Control + Option + ← / →** | Left / right half of the screen |
+| **Control + Option + Return** | Fill the screen (without going into full screen) |
+| **Control + Option + Command + ← / →** | Move the window to the previous / next screen, same size and place |
 
-**One-handed tiling** (off by default; switch it on in the menu): hold the **right Option** key, which sits next to
-the arrow keys, and press an arrow with the same hand.
+**Fit every window** arranges all open, not-minimised windows in an even grid on the main screen: two windows side
+by side, four in a 2 × 2 grid, and so on. With exactly three windows, two are stacked on the left and the one you're
+using gets the whole right half; click another of them and it swaps into the big spot. Press the shortcut again and
+every window goes back to where it was. It can be turned off in Settings → Windows (**Fit all windows**).
+
+The halves, fill and screen moves work on whichever screen the window is on and leave space for the menu bar and the
+Dock. The **Window Snapping** switch in the menu turns these shortcuts off if another app already uses them.
+
+### One-handed tiling *(off)*
+
+The Control + Option shortcuts need both hands. Turn on **One-Handed Tiling** in the menu, and the **right Option**
+key, which sits right next to the arrow keys on a MacBook, does it with one hand: thumb on Right Option, finger on an
+arrow.
 
 | Shortcut | Does |
 |---|---|
 | **Right Option + ← / →** | Left / right half |
-| **Right Option + ↑** | Fill the screen; press again to put it back |
+| **Right Option + ↑** | Fill the screen; press again to put the window back where it was |
 | **Right Option + ↓** | Swap the two windows of a split screen |
 
-While it's on, the right Option key no longer jumps between words in text (Option + arrow); the left Option key
-still does, and the Control + Option shortcuts keep working.
+- **Swap** only works when the window you're in fills one half and another window fills the other half. Grids,
+  full-screen windows and free-floating windows are left alone. Windows open behind the two halves don't matter.
+- **Fill** remembers the window's size and place, so the second press puts it back exactly, even into a half. A
+  window that was already filling the screen goes back to a centred window two-thirds the size of the screen.
+- **The side effect:** Option + arrow normally jumps the text cursor a word at a time. While this is on, the
+  *right* Option key no longer does that; the *left* Option key still does. A short window explains this when you
+  turn it on, and nothing changes until you click **Turn On**.
+- The Control + Option shortcuts keep working alongside it.
 
-Optional (in Settings): click the Dock icon of the app you're using to hide its windows, like the Windows taskbar.
-Click it again to bring them back.
+### Dock and quitting *(off; in Settings → Windows)*
 
-Also optional (in Settings): **hold Command + Q** for half a second to quit, so a quick press can't close an app by
-accident, and an **instant Dock**: the hidden Dock appears the moment the pointer reaches it (in full screen, aim for
-the middle of the bottom edge).
+- **Click an app's Dock icon to hide it**: clicking the icon of the app you're using hides its windows, like the
+  Windows taskbar. Click it again and they all come back. Dragging icons and the long-press menu work as before.
+- **Instant Dock popup**: when the Dock is hidden (auto-hide, or in a full-screen app), it appears the moment the
+  pointer reaches it instead of after half a second. In full screen, aim for the middle of the bottom edge. Your
+  own Dock settings stay as they are; the Dock restarts for a moment when you switch this.
+- **Hold ⌘Q to quit**: a quick Command + Q does nothing, so reaching for Command + W can't close a whole app by
+  accident. Hold it and a small bar fills up; after half a second the app quits its own way (asking to save, etc.).
 
-**Finder**: **Command + X**, then **Command + V** in another folder moves the files. **Option + Command + P** copies
-the full path of the selected files (Show Path Bar stays in Finder's View menu).
+### Finder *(on; in Settings → Windows)*
 
-**Volume per app**: a volume slider and output for every app playing sound, e.g. music in your headphones and a
-call on the speakers. Needs macOS 14.2 or later.
+- **Cut and paste files**: select files, press **Command + X**, open another folder and press **Command + V**: the
+  files move there, like on Windows. While you rename a file or type in a search field, both keys edit text as
+  usual. Only the files you cut are moved; anything you copied afterwards pastes normally.
+- **Copy a file's path**: **Option + Command + P** copies the full path of the selected files, one per line. That
+  shortcut used to show the path bar; **Show Path Bar** is still in Finder's View menu.
 
-**Volume per output**: switching to headphones or speakers puts back the volume you last used on them, so
-headphones don't start at full blast.
+### Volume per app *(on; needs macOS 14.2 or later)*
 
-**Bluetooth off with the lid closed** (in Settings): a closed Mac in your bag can't grab your headphones from your
-phone. Bluetooth comes back on when you open the lid, and stays on while an external screen is connected.
+The menu lists every app that's playing sound, each with its own **volume slider** and **output**: music in your
+headphones at 30% and a call on the speakers at 80%, for example.
 
-**Clipboard history**: your last 25 copied texts and images (up to 10 images), on **Option + Command + C**. Kept in
-memory only, and passwords from password managers are skipped.
+- An app left at 100% on the normal output isn't touched at all.
+- An app sent to another output still follows the volume keys, so it never ends up silent or far too loud there.
+- Your choices are remembered for each app. Turning **App Volume** off plays everything normally again and keeps
+  your settings for next time.
+- If Abel's Mac Fix quits, every app's sound goes straight back to normal.
 
-**Mouse fixes**: smooth scrolling for mouse wheels, with a gentle speed-up when you spin the wheel fast (in
-Settings). The side buttons go back and forward in Finder, Safari, System Settings, the App Store and Music
-(browsers like Chrome already do this themselves). Reverse the mouse wheel without changing the trackpad (in
-Settings), and stop Shift + wheel scrolling sideways in games like Minecraft.
+### Volume per output *(on; in Settings → Mouse & Sound)*
 
-**Stay awake**: until you turn it off, or for 15 minutes up to 3 hours, even with the lid closed (asks for your
-password once per app launch). It turns off when you switch it off or the time is up, below 20% battery or when the
-app quits. Don't put the Mac in a bag while it's on.
+macOS often switches from speakers to headphones at whatever volume you last had, sometimes far too loud. This
+remembers the volume you used on each output and puts it back when you switch to it.
 
-**Stay awake until the task is done**: in Settings, pick apps (like Terminal or a coding app). The Mac stays awake
-while they work, even with the lid closed, waits for downloads and Terminal commands, then sleeps. **Claude Code**,
-**Codex** and **Gemini CLI** can be connected to say exactly when they're done; once connected, they keep the Mac
-awake whenever they're working, even with no apps picked.
+### Bluetooth off with the lid closed *(off; in Settings → Mouse & Sound)*
 
-**Screen glow for coding agents**: turn it on in Settings and the edges of the screen pulse **red** when Claude
-Code needs your permission or asks you something, and glow **yellow** for 2 minutes when an agent finishes. It
-only draws on top of the screen and never records it, so it needs no Screen Recording permission.
+Closing the lid turns Bluetooth off, so a closed Mac in your bag can't grab your headphones from your phone. Opening
+the lid turns it back on, but only if this turned it off. With an external screen connected it's left alone, since a
+closed Mac on a desk needs Bluetooth for its keyboard and mouse.
 
-**Updates**: a daily check, and one click installs a new signed version (turn it off in Settings).
+### Clipboard history *(on)*
 
-**Light on your Mac**: about **12 MB** of memory when it starts and close to **0% CPU** while idle (measured on an
-Apple Silicon MacBook). It only does work while you use a feature. Copying big screenshots raises its memory use, often
-to 50–100 MB, because the clipboard history keeps the last 10 images; turning the clipboard history off avoids that.
+Press **Option + Command + C** (again to close) to see your last **25** copied texts and images (up to 10 of them
+images). Click one and it's on the clipboard again; the list closes so you can paste right away. An image copied as
+a file in Finder still pastes as the file in Finder.
 
-Everything is turned on or off from the **menu-bar icon**; less-used options are under **Settings…** (Command + ,).
+- Kept in memory only: never saved to disk and gone when the app quits.
+- Passwords copied from password managers are skipped.
+- Turn it off in the menu if you don't want any history.
+
+### Mouse fixes *(in Settings → Mouse & Sound)*
+
+These only touch a real mouse wheel and buttons; trackpad and Magic Mouse gestures are left alone.
+
+- **Smooth scrolling** *(off)*: each wheel notch scrolls in small, smooth steps, with a gentle speed-up when you spin
+  the wheel fast. It's skipped in games and while Command, Option or Control is held (zooming, etc.).
+- **Side buttons go back and forward** *(on)*: the mouse's side buttons go back and forward in Finder, Safari,
+  System Settings, the App Store and Music. Browsers like Chrome already do this themselves.
+- **Reverse mouse scrolling** *(off)*: flips only the mouse wheel, so you can keep "natural" scrolling on the
+  trackpad and normal scrolling on the mouse.
+- **Shift-scroll fix in games** *(on)*: macOS turns Shift + wheel into sideways scrolling, so in games like Minecraft
+  the hotbar stops working while you sneak or sprint. While a game is in front, the wheel scrolls normally with
+  Shift held, and the game still sees Shift.
+
+### Stay awake *(in the menu)*
+
+Keeps the Mac awake, **even with the lid closed**: until you switch it off, or for **15 min, 30 min, 1 h, 2 h or 3 h**.
+
+- It asks for your password once each time the app starts, because macOS only allows lid-closed awake system-wide.
+  Changing the time or switching it off never asks again.
+- It turns off by itself when the time is up, when the battery drops below **20%**, or when the app quits.
+- Don't put the Mac in a bag while it's on: it can get hot.
+
+### Stay awake until the task is done *(in Settings → Stay Awake)*
+
+Pick apps (like Terminal or a coding app) under **Stay Awake While These Apps Run**. While they work, the Mac stays
+awake, lid closed included. When they're done you choose what happens: **Keep awake**, **Let it sleep** or
+**Sleep now**.
+
+- An app counts as done after **10 quiet minutes**.
+- With **Wait for downloads and Terminal** on, it also waits for downloads and running Terminal commands first.
+- **Claude Code**, **Codex** and **Gemini CLI** can be connected (**Connect** under Coding Agents) to say exactly
+  when they finish. Once connected, they keep the Mac awake whenever they're working, even with no apps picked.
+- A Stay Awake time you picked by hand always wins: a finished task never cuts it short.
+
+### Screen glow for coding agents *(off; in Settings → Stay Awake)*
+
+Turn on **Glow around the screen** under Coding Agents. The edges of every screen pulse **red** when Claude Code needs your permission or asks you something, and glow
+**yellow** for 2 minutes when an agent finishes. The glow goes away as soon as you switch to the app the agent runs
+in. It only draws on top of the screen and never reads it, so it needs no Screen Recording permission. The menu's
+**Hide Screen Glow** clears it by hand.
+
+### Updates *(on; in Settings → Updates)*
+
+Once a day the app asks GitHub for the latest version number. When there's a new one, **Update to …** appears in the
+menu; one click downloads it, checks its signature and installs it. A changed or older download is never installed.
+Nothing about your Mac is sent.
+
+### Light on your Mac
+
+About **12 MB** of memory when it starts and close to **0% CPU** while idle (measured on an Apple Silicon MacBook).
+It only does work while you use a feature. Copying big screenshots raises its memory use, often to 50–100 MB,
+because the clipboard history keeps the last 10 images; turning the clipboard history off avoids that.
 
 ## Install
 
@@ -111,8 +194,8 @@ curl -fsSL https://raw.githubusercontent.com/Abel2932/abels-mac-fix/main/install
 
 Open **System Settings → Privacy & Security** and turn on **Abel's Mac Fix** under:
 - **Accessibility**, to change brightness, volume and backlight, tile, snap and hide windows, and fix mouse scrolling
-  (with one-handed tiling on, also to catch Right Option + arrow presses: only those four, never anything else you type)
-  and side buttons
+  and side buttons. With one-handed tiling on, it also catches Right Option + arrow presses: only those four, never
+  anything else you type.
 - **Input Monitoring**, for the Option + Right Shift shortcut
 - **System Audio Recording** (macOS asks the first time you change an app's volume), so it can turn that
   app's sound up or down. Nothing is recorded or saved.

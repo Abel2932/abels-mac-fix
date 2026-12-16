@@ -14,6 +14,7 @@ enum OneHandTiling {
     static var enabled = Pref.bool("oneHandTiling", default: false) { didSet { Pref.set(enabled, "oneHandTiling"); apply() } }
     private static var tap: CFMachPort?
     private static var source: CFRunLoopSource?
+    private static var swallowed = Set<Int64>()  // arrows whose press was dropped, so their release is dropped too
 
     // Device-dependent modifier bits (IOKit's NX_DEVICELALTKEYMASK / NX_DEVICERALTKEYMASK): which Option key is down.
     private static let leftOption: UInt64 = 0x20, rightOption: UInt64 = 0x40
@@ -56,10 +57,16 @@ enum OneHandTiling {
             return Unmanaged.passUnretained(event)
         }
         let code = event.getIntegerValueField(.keyboardEventKeycode)
+        // A release is dropped only if its press was, whatever keys are held by then, so no app is left
+        // thinking an arrow is still down (or sees a release without its press).
+        if type == .keyUp { return swallowed.remove(code) != nil ? nil : Unmanaged.passUnretained(event) }
         guard isOurs(keycode: code, flags: event.flags) else { return Unmanaged.passUnretained(event) }
-        // Act once per press (not on key repeat), and drop both the press and its release.
-        if type == .keyDown, event.getIntegerValueField(.keyboardEventAutorepeat) == 0, let run = arrows[code] {
+        // Act once per press (not on key repeat).
+        if event.getIntegerValueField(.keyboardEventAutorepeat) == 0, let run = arrows[code] {
+            swallowed.insert(code)
             DispatchQueue.main.async(execute: run)
+        } else if !swallowed.contains(code) {
+            return Unmanaged.passUnretained(event)  // a repeat of an arrow that was already held before Right Option
         }
         return nil
     }
