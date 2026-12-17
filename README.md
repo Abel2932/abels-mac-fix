@@ -230,6 +230,11 @@ If you use the screen glow, turn it off in Settings first: that removes its hook
   open pick them up after a restart. Codex and Gemini CLI only get the yellow glow. The menu's **Hide Screen Glow**
   clears it; a red glow also clears itself after 15 minutes.
 - After an update, macOS asks for Accessibility and Input Monitoring again.
+- **The blue keyboard-and-mouse icon in the menu bar** (macOS 27.3 and later): macOS shows it for every app that
+  reads keyboard or mouse input, and lists Abel's Mac Fix there. That's expected: the Option + Right Shift shortcut,
+  one-handed tiling, the mouse fixes, the side buttons and the Dock-click option need to see those key presses and
+  clicks. The app only looks for those exact keys and clicks, and never records or saves what you type. Turning
+  those features off makes it read less, but as long as one of them is on, macOS keeps showing the app there.
 - The update check only asks GitHub for the latest version number: no account, and nothing about your Mac is sent.
   Versions before 1.3.0 can't update themselves; download 1.3.0 once and later versions install with one click.
 - An app whose volume you've changed plays through Abel's Mac Fix. If Abel's Mac Fix quits, its sound goes back
