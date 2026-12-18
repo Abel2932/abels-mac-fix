@@ -86,15 +86,19 @@ final class MenuBar: NSObject, NSMenuDelegate {
         menu.addItem(toggle("Window Snapping", on: WindowSnap.enabled) { on, _ in
             WindowSnap.enabled = on; SettingsModel.shared.snapOn = on
         }.item)
-        // Turning it on first closes the menu and explains the side effect; it only turns on after "Turn On".
-        menu.addItem(toggle("One-Handed Tiling", on: OneHandTiling.enabled) { [weak menu] on, sw in
-            guard on else { OneHandTiling.enabled = false; return }
-            sw.isOn = false
-            menu?.cancelTracking()
-            DispatchQueue.main.async { if OneHandTiling.confirmTurnOn() { OneHandTiling.enabled = true } }
+        // Resting on another window or Dock icon while dragging a file brings that app forward (like Windows).
+        let dragDelay = sliderRow("Delay", value: DragRaise.sliderValue, icons: ("tortoise", "hare")) { t, done in
+            DragRaise.setSlider(t)
+        }
+        dragDelay.view?.alphaValue = DragRaise.enabled ? 1 : 0.4
+        menu.addItem(toggle("Drag to Switch Apps", on: DragRaise.enabled) { on, _ in
+            DragRaise.enabled = on; dragDelay.view?.alphaValue = on ? 1 : 0.4
         }.item)
+        menu.addItem(dragDelay)
 
         addAppVolume(menu)
+        // Right Option + M mutes every microphone on the Mac, for every app.
+        menu.addItem(toggle("Mic Mute (Right ⌥ M)", on: MicMute.enabled) { on, _ in MicMute.enabled = on }.item)
         menu.addItem(.separator())
         addClipboard(menu)
         menu.addItem(.separator())
@@ -109,7 +113,9 @@ final class MenuBar: NSObject, NSMenuDelegate {
         let settings = add(menu, "Settings…") { SettingsWindow.show() }
         settings.keyEquivalent = ","
         #if DEV
-        Dev.addMenuItems { title, run in _ = self.add(menu, title, run) }
+        Dev.addMenuItems({ title, run in _ = self.add(menu, title, run) }, slider: { title, value, icons, changed in
+            menu.addItem(self.sliderRow(title, value: value, icons: icons, changed))
+        })
         #endif
         add(menu, "Quit Abel's Mac Fix") { NSApp.terminate(nil) }
     }

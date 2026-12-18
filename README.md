@@ -42,9 +42,9 @@ every window goes back to where it was. It can be turned off in Settings → Win
 The halves, fill and screen moves work on whichever screen the window is on and leave space for the menu bar and the
 Dock. The **Window Snapping** switch in the menu turns these shortcuts off if another app already uses them.
 
-### One-handed tiling *(off)*
+### One-handed tiling *(off; in Settings → Windows)*
 
-The Control + Option shortcuts need both hands. Turn on **One-Handed Tiling** in the menu, and the **right Option**
+The Control + Option shortcuts need both hands. Turn on **One-handed tiling** in Settings (Windows tab), and the **right Option**
 key, which sits right next to the arrow keys on a MacBook, does it with one hand: thumb on Right Option, finger on an
 arrow.
 
@@ -62,6 +62,26 @@ arrow.
   *right* Option key no longer does that; the *left* Option key still does. A short window explains this when you
   turn it on, and nothing changes until you click **Turn On**.
 - The Control + Option shortcuts keep working alongside it.
+
+### Drag to switch apps *(off)*
+
+When you drag a file to another app, the window you need is often behind the one you're dragging from. Turn on
+**Drag to Switch Apps** in the menu, and while you drag a file:
+
+- rest it on another app's window, and that window comes to the front;
+- rest it on a running app's icon in the Dock, and that app comes up, even if all its windows were hidden.
+
+Then drop the file where you want it.
+
+- The **Delay** slider under the switch sets how long you rest before it switches, from half a second (tortoise)
+  to almost instantly (hare).
+- Moving quickly across a window doesn't switch to it; it waits until you slow down over it. If you slow down over
+  the wrong window on its way, that one comes up. A longer delay makes that rarer.
+- Dragging an app onto the Dock adds it there as usual: the Dock icons don't switch while you drag an app.
+- Normally, holding a file on a Dock icon makes macOS spread out that app's windows. While this is on, that's turned
+  off, so the app just stays in front. The Dock restarts for a second when you switch this on or off, and minimized
+  windows may open again. Switching it off puts the Dock back to normal.
+- It only does anything while you're dragging a file. Dragging text, windows or anything else works as before.
 
 ### Dock and quitting *(off; in Settings → Windows)*
 
@@ -96,6 +116,16 @@ headphones at 30% and a call on the speakers at 80%, for example.
 
 macOS often switches from speakers to headphones at whatever volume you last had, sometimes far too loud. This
 remembers the volume you used on each output and puts it back when you switch to it.
+
+### Mic mute *(off)*
+
+Turn on **Mic Mute** in the menu, and **Right Option + M** mutes every microphone on your Mac (the built-in one,
+headphones, USB mics) for every app at once, so a call, a recording or a voice chat can't hear you. Press it again to
+unmute. A note at the bottom of the screen shows **Mic muted** or **Mic on**.
+
+- Some microphones (for example an iPhone used as a mic) can't be muted this way; the note tells you.
+- While it's on, Right Option + M no longer types µ. The left Option key still does.
+- Turning the switch off unmutes the mics.
 
 ### Bluetooth off with the lid closed *(off; in Settings → Mouse & Sound)*
 
@@ -195,7 +225,8 @@ curl -fsSL https://raw.githubusercontent.com/Abel2932/abels-mac-fix/main/install
 Open **System Settings → Privacy & Security** and turn on **Abel's Mac Fix** under:
 - **Accessibility**, to change brightness, volume and backlight, tile, snap and hide windows, and fix mouse scrolling
   and side buttons. With one-handed tiling on, it also catches Right Option + arrow presses: only those four, never
-  anything else you type.
+  anything else you type. With mic mute on, it catches Right Option + M the same way. Drag to switch apps uses it to
+  bring windows to the front.
 - **Input Monitoring**, for the Option + Right Shift shortcut
 - **System Audio Recording** (macOS asks the first time you change an app's volume), so it can turn that
   app's sound up or down. Nothing is recorded or saved.
@@ -215,6 +246,9 @@ curl -fsSL https://raw.githubusercontent.com/Abel2932/abels-mac-fix/main/uninsta
 Or: choose **Quit Abel's Mac Fix** from the menu-bar icon, turn it off in
 **System Settings → General → Login Items**, and drag it from Applications to the Trash.
 
+If you use Drag to Switch Apps, turn it off in the menu before removing the app this way: that puts the Dock's own
+setting back. (The Terminal command above does it for you.)
+
 If you use the screen glow, turn it off in Settings first: that removes its hooks from Claude Code's settings.
 
 ## Notes
@@ -232,7 +266,7 @@ If you use the screen glow, turn it off in Settings first: that removes its hook
 - After an update, macOS asks for Accessibility and Input Monitoring again.
 - **The blue keyboard-and-mouse icon in the menu bar** (macOS 27.3 and later): macOS shows it for every app that
   reads keyboard or mouse input, and lists Abel's Mac Fix there. That's expected: the Option + Right Shift shortcut,
-  one-handed tiling, the mouse fixes, the side buttons and the Dock-click option need to see those key presses and
+  one-handed tiling, mic mute, drag to switch apps, the mouse fixes, the side buttons and the Dock-click option need to see those key presses and
   clicks. The app only looks for those exact keys and clicks, and never records or saves what you type. Turning
   those features off makes it read less, but as long as one of them is on, macOS keeps showing the app there.
 - The update check only asks GitHub for the latest version number: no account, and nothing about your Mac is sent.

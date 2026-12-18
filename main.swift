@@ -406,6 +406,8 @@ func startTrackpadAndKeys() {
     DockClick.start()
     WindowSnap.apply()
     OneHandTiling.apply()
+    DragRaise.apply()
+    MicMute.apply()
     FinderCut.start()
     if !startKeyTap() {
         CGRequestListenEventAccess()  // shows the Input Monitoring prompt

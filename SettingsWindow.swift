@@ -18,6 +18,7 @@ final class SettingsModel: ObservableObject {
     @Published var dockPopup = DockPopup.enabled { didSet { DockPopup.enabled = dockPopup } }
     @Published var sideButtons = MouseButtons.enabled { didSet { MouseButtons.enabled = sideButtons } }
     @Published var dockClick = DockClick.enabled { didSet { DockClick.enabled = dockClick } }
+    @Published var oneHand = OneHandTiling.enabled { didSet { OneHandTiling.enabled = oneHand } }
     @Published var agentGlow = AgentGlow.enabled { didSet { AgentGlow.enabled = agentGlow } }
 }
 
@@ -39,6 +40,12 @@ struct SettingsView: View {
                     shortcut("Move to the other screen", "⌃⌥⌘", "← →")
                 }
                 .opacity(model.snapOn ? 1 : 0.4)
+                // Turning it on first explains the side effect; it only turns on after "Turn On".
+                Toggle("One-handed tiling", isOn: Binding(get: { model.oneHand }, set: { on in
+                    if !on { model.oneHand = false; return }
+                    DispatchQueue.main.async { if OneHandTiling.confirmTurnOn() { model.oneHand = true } }
+                }))
+                shortcut("Half, fill, swap", "Right ⌥", "← → ↑ ↓").opacity(model.oneHand ? 1 : 0.4)
                 Toggle("Click an app's Dock icon to hide it", isOn: $model.dockClick)
                 Toggle("Instant Dock popup", isOn: $model.dockPopup)
                 Toggle("Hold ⌘Q to quit", isOn: $model.holdToQuit)
@@ -177,6 +184,7 @@ struct SettingsView: View {
             Spacer()
             Text("\(mods) \(keys)").font(.system(.body, design: .monospaced)).foregroundStyle(.secondary)
         }
+        .padding(.leading, 20)  // indented under its switch, so shortcuts don't look like settings
     }
 
     private func chooseApp() {

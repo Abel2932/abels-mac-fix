@@ -15,6 +15,11 @@ remove "Trackpad Zones" trackpad-zones
 # The older build-from-source version ran as a launch agent.
 launchctl bootout "gui/$(id -u)/com.trackpadzones.agent" 2>/dev/null || true
 rm -f "$HOME/Library/LaunchAgents/com.trackpadzones.agent.plist"
+# Drag to switch apps turns off one Dock setting; put it back if the app changed it.
+if [ "$(defaults read com.trackpadzones.agent dockSpringOff 2>/dev/null)" = 1 ]; then
+    defaults delete com.apple.dock spring-to-expose 2>/dev/null || true
+    killall Dock 2>/dev/null || true
+fi
 defaults delete com.trackpadzones.agent 2>/dev/null || true   # its saved settings
 echo "Abel's Mac Fix removed. You can also remove it from Accessibility and Input Monitoring"
 echo "in System Settings > Privacy & Security."
