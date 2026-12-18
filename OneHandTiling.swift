@@ -71,18 +71,19 @@ enum OneHandTiling {
         return nil
     }
 
-    // The app's logo: the menu-bar trackpad glyph in white on an orange tile.
+    // The app's logo, like its icon: the menu-bar trackpad glyph in white on black, with a thin line near the edge.
     static func logo(_ size: CGFloat) -> NSImage {
         NSImage(size: NSSize(width: size, height: size), flipped: false) { r in
-            let tile = NSBezierPath(roundedRect: r.insetBy(dx: size * 0.04, dy: size * 0.04), xRadius: size * 0.23, yRadius: size * 0.23)
-            NSGradient(starting: NSColor(red: 1, green: 0.70, blue: 0.36, alpha: 1), ending: NSColor(red: 1, green: 0.42, blue: 0, alpha: 1))?
-                .draw(in: tile, angle: -45)
-            let k = size * 0.68 / 20, ox = (size - 20 * k) / 2, oy = (size - 15 * k) / 2
-            let at = { (x: CGFloat, y: CGFloat, w: CGFloat, h: CGFloat) in NSRect(x: ox + x * k, y: oy + y * k, width: w * k, height: h * k) }
+            let t = r.insetBy(dx: size * 0.04, dy: size * 0.04), k = t.width / 100
+            NSGradient(starting: NSColor(white: 0.17, alpha: 1), ending: NSColor(white: 0.03, alpha: 1))?
+                .draw(in: NSBezierPath(roundedRect: t, xRadius: 22.5 * k, yRadius: 22.5 * k), angle: -90)
+            let at = { (x: CGFloat, y: CGFloat, w: CGFloat, h: CGFloat, c: CGFloat) in
+                NSBezierPath(roundedRect: NSRect(x: t.minX + x * k, y: t.minY + y * k, width: w * k, height: h * k), xRadius: c * k, yRadius: c * k) }
             NSColor.white.set()
-            let pad = NSBezierPath(roundedRect: at(1.75, 1.75, 16.5, 11.5), xRadius: 3 * k, yRadius: 3 * k)
-            pad.lineWidth = 1.5 * k; pad.stroke()
-            for z in [at(3.5, 3.5, 2, 8), at(14.5, 3.5, 2, 8), at(6.5, 3.5, 7, 2)] { NSBezierPath(roundedRect: z, xRadius: k, yRadius: k).fill() }
+            let edge = at(5, 5, 90, 90, 18), pad = at(20, 28.5, 60, 43, 11)
+            edge.lineWidth = 1.8 * k; edge.stroke()
+            pad.lineWidth = 4.6 * k; pad.stroke()
+            for z in [at(28, 37, 6, 26, 3), at(66, 37, 6, 26, 3), at(38.5, 37, 23, 6, 3)] { z.fill() }
             return true
         }
     }
