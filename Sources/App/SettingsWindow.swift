@@ -10,6 +10,7 @@ final class SettingsModel: ObservableObject {
     @Published var reverseMouse = GameScroll.reverseMouse { didSet { GameScroll.reverseMouse = reverseMouse } }
     @Published var gameFix = GameScroll.enabled { didSet { GameScroll.enabled = gameFix } }
     @Published var tiling = tilingOn { didSet { tilingOn = tiling; Pref.set(tiling, "tilingOn"); if !tiling && tiled { toggleTiling() } } }
+    @Published var bigSpot = bigSpotFollows { didSet { bigSpotFollows = bigSpot; Pref.set(bigSpot, "bigSpotFollows"); updateFocusTimer() } }
     @Published var smoothScroll = GameScroll.smooth { didSet { GameScroll.smooth = smoothScroll } }
     @Published var finderPathOn = FinderCut.pathOn { didSet { FinderCut.pathOn = finderPathOn } }
     @Published var rememberVolume = VolumeMemory.enabled { didSet { VolumeMemory.enabled = rememberVolume } }
@@ -34,6 +35,7 @@ struct SettingsView: View {
             Section {
                 Toggle("Fit all windows", isOn: $model.tiling)
                 shortcut("Fit all windows (again to undo)", "⌥", "Right ⇧").opacity(model.tiling ? 1 : 0.4)
+                Toggle("With 3 windows, the one you click gets the big spot", isOn: $model.bigSpot).disabled(!model.tiling)
                 Group {
                     shortcut("Left or right half", "⌃⌥", "← →")
                     shortcut("Fill the screen", "⌃⌥", "↩")

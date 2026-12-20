@@ -15,6 +15,7 @@ var bottomHeight: Float = 0.22   // bottom zone height
 var stepDistance: Float = 0.05   // finger travel per one brightness/volume step
 var trackpadOn = true
 var tilingOn = true
+var bigSpotFollows = true         // with 3 tiled windows, the one you click takes the big spot
 
 // Media key codes from IOKit's ev_keymap.h
 let SOUND_UP: Int32 = 0, SOUND_DOWN: Int32 = 1
@@ -159,9 +160,18 @@ func applyTiles() {
 
 var focusTimer: Timer?
 
+// With 3 windows, whichever one you click into swaps into the big right-hand spot, unless that's switched off.
+func updateFocusTimer() {
+    focusTimer?.invalidate(); focusTimer = nil
+    guard tiled, bigSpotFollows, savedFrames.count == 3 else { return }
+    focusTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { _ in
+        if focusedLast() { applyTiles() }
+    }
+    focusTimer?.tolerance = 0.1
+}
+
 func toggleTiling() {
     if tiled {
-        focusTimer?.invalidate(); focusTimer = nil
         for s in savedFrames { setFrame(s.window, s.frame) }
         savedFrames = []; tiled = false
     } else {
@@ -169,14 +179,8 @@ func toggleTiling() {
         focusedLast()
         applyTiles()
         tiled = true
-        // With 3 windows, whichever one you click into swaps into the big right-hand spot.
-        if savedFrames.count == 3 {
-            focusTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { _ in
-                if focusedLast() { applyTiles() }
-            }
-            focusTimer?.tolerance = 0.1
-        }
     }
+    updateFocusTimer()
 }
 
 var rightShiftHeld = false
@@ -430,6 +434,7 @@ bottomHeight = edgeWidth + 0.04
 stepDistance = Pref.float("slideStep", default: stepDistance)
 trackpadOn = Pref.bool("trackpadOn", default: true)
 tilingOn = Pref.bool("tilingOn", default: true)
+bigSpotFollows = Pref.bool("bigSpotFollows", default: true)
 
 let trusted = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
 if !trusted { print("Accessibility permission missing: allow it in System Settings > Privacy & Security > Accessibility") }
