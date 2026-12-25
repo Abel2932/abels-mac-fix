@@ -182,6 +182,16 @@ final class MenuBar: NSObject, NSMenuDelegate {
         }
         menu.addItem(Self.row(height: 2 * h + gap + 10, buttons))
         add(menu, "Fit All Windows", "rectangle.grid.2x2", checked: tiled) { toggleTiling() }
+        let sub = submenu(menu, "Layouts", "rectangle.3.group")
+        for l in Layouts.shared.all {
+            let c = Layouts.command(l), item = add(sub, l.name) { Layouts.shared.use(l.id) }
+            if WindowSnap.enabled, let slot = l.slot, Commands.shared.shortcut(c) == c.preset {
+                item.keyEquivalent = String(slot); item.keyEquivalentModifierMask = [.control, .option]
+            }
+        }
+        if !Layouts.shared.all.isEmpty { sub.addItem(.separator()) }
+        add(sub, "Save Windows as a Layout…") { Layouts.shared.saveAs() }
+        if !Layouts.shared.all.isEmpty { add(sub, "Edit Layouts…") { SettingsWindow.show(.windows) } }
     }
 
     // Size and speed, with a live picture of the trackpad. What each edge does is in Settings.

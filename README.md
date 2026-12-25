@@ -36,6 +36,9 @@ for finer steps.
 | **Control + Option + Delete** | Put the window back where it was |
 | **Control + Option + Command + ← / →** | Move the window to the other screen |
 
+- **Saved layouts**: put your windows where you like them, then choose **Layouts → Save Windows as a Layout…** in the menu and name it,
+  like "Work". **Control + Option + 1** (then 2, 3…) puts them all back and opens the apps that are missing; press it again to undo.
+  Only the apps and the places are saved, not what's in the windows.
 - You can also click a position in the menu. Every shortcut can be changed or removed in **Settings → Shortcuts**.
 - **Fit every window** lays the windows of the screen you're working on out in a grid. With three, the one you click gets the big right half; turn
   that off with **With 3 windows, the one you click gets the big spot** in Settings → Windows.
@@ -94,7 +97,7 @@ Turn on **Abel's Mac Fix** in **System Settings → Privacy & Security** under:
   Nothing is recorded.
 - **Bluetooth** (only for the lid-closed switch): to turn Bluetooth off and on.
 
-A setup window shows what's still missing. It starts at every login (switch that off in Settings → General). After an update, macOS asks for Accessibility and Input Monitoring again.
+A setup window shows what's still missing. It starts at every login (switch that off in Settings → General). Updating from 2.0.2 or older, macOS asks for Accessibility and Input Monitoring once more; later updates keep them.
 
 ## Uninstall
 

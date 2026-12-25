@@ -382,6 +382,19 @@ if CommandLine.arguments.contains("--test") {
     clips.clear(); assert(clips.items.map(\.text) == ["b"])
     clips.remove(clips.items[0]); assert(!FileManager.default.fileExists(atPath: Clipboard.pinsFile.path))
     try? FileManager.default.removeItem(at: Clipboard.pinsFile.deletingLastPathComponent())
+    // Layouts: a place survives a different screen size, windows already in place stay, and each gets its own number.
+    do {
+        let desk = CGRect(x: 0, y: 25, width: 1000, height: 800)
+        let half = CGRect(x: 500, y: 25, width: 500, height: 800)
+        let spot = Layouts.spot(app: "a", half, on: "s", area: desk)
+        assert(Layouts.rect(spot, in: desk) == half && Layouts.rect(spot, in: CGRect(x: 0, y: 0, width: 2000, height: 1000)) == CGRect(x: 1000, y: 0, width: 1000, height: 1000))
+        let l1 = CGRect(x: 0, y: 0, width: 5, height: 5), r1 = CGRect(x: 50, y: 0, width: 5, height: 5), far = CGRect(x: 90, y: 90, width: 5, height: 5)
+        assert(Layouts.match([l1, r1], [r1, l1]) == [1, 0] && Layouts.match([l1, r1], [r1, far]) == [1, 0] && Layouts.match([l1, r1], [far]) == [0, nil])
+        assert((1...9).allSatisfy { Layouts.shortcut(slot: $0)?.isSafe == true } && Layouts.shortcut(slot: 10) == nil && Layouts.shortcut(slot: nil) == nil)
+        let kept = Layout(id: "1", name: "Work", slot: 1, spots: [spot])
+        let data = try! JSONEncoder().encode([kept])
+        assert((try? JSONDecoder().decode([Layout].self, from: data)) == [kept])
+    }
     // Updates: only "v<number>.<number>.<number>" tags count, newer means a higher number, and a zip whose
     // signature doesn't check out is refused.
     assert(Updater.version(fromTag: "v1.2.10") == "1.2.10")

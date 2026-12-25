@@ -105,6 +105,11 @@ enum WindowSnap {
         abs(a.minX - b.minX) < 3 && abs(a.minY - b.minY) < 3 && abs(a.width - b.width) < 3 && abs(a.height - b.height) < 3
     }
 
+    // For saved layouts: puts any window somewhere, and says where it was and where it ended up.
+    static func put(_ w: AXUIElement, at target: CGRect) -> (before: CGRect, placed: CGRect)? {
+        frameOf(w).map { ($0, near($0, target) ? $0 : place(w, from: $0, to: target)) }
+    }
+
     private static func current() -> (window: AXUIElement, frame: CGRect, screen: NSScreen)? {
         guard AXIsProcessTrusted() else { HUD.show("Allow Accessibility first", red: true); return nil }
         guard let w = focusedWindow(), let frame = frameOf(w), let here = screen(of: frame) else { return nil }
@@ -197,21 +202,25 @@ enum WindowSnap {
 
     // The other resizable windows you can see on this screen, front to back.
     private static func behind(_ w: AXUIElement, on screen: NSScreen) -> [(window: AXUIElement, frame: CGRect)] {
-        let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        var all = movableWindows().filter { !CFEqual($0, w) }.compactMap { win in frameOf(win).map { (window: win, frame: $0) } }
+        let all = movableWindows().filter { !CFEqual($0, w) }.compactMap { win in frameOf(win).map { (window: win, frame: $0) } }
             .filter { self.screen(of: $0.frame) == screen }
         let resizable = { (w: AXUIElement) -> Bool in
             var can = DarwinBoolean(false)
             return AXUIElementIsAttributeSettable(w, kAXSizeAttribute as CFString, &can) == .success && can.boolValue
         }
-        var sorted: [(window: AXUIElement, frame: CGRect)] = []
+        return frontToBack(all).filter { resizable($0.window) }
+    }
+
+    static func frontToBack(_ windows: [(window: AXUIElement, frame: CGRect)]) -> [(window: AXUIElement, frame: CGRect)] {
+        let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        var all = windows, sorted: [(window: AXUIElement, frame: CGRect)] = []
         for one in info where one[kCGWindowLayer as String] as? Int == 0 {
             guard let pid = one[kCGWindowOwnerPID as String] as? pid_t, let dict = one[kCGWindowBounds as String] as? NSDictionary,
                   let r = CGRect(dictionaryRepresentation: dict),
                   let i = all.firstIndex(where: { var p: pid_t = 0; AXUIElementGetPid($0.window, &p); return p == pid && near($0.frame, r) }) else { continue }
             sorted.append(all.remove(at: i))
         }
-        return (sorted + all).filter { resizable($0.window) }  // the list lags behind a window that was just moved: those come last
+        return sorted + all  // the list lags behind a window that was just moved: those come last
     }
 
     // Puts the window on one side. Pressed again: the next size, and the other window fills the rest.

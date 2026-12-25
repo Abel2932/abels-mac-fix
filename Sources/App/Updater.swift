@@ -115,12 +115,12 @@ final class Updater: NSObject, ObservableObject, UNUserNotificationCenterDelegat
     }
 
     // ---- installing ----
-    // Asks first: the app restarts, and macOS asks for its permissions again afterwards.
+    // Asks first, because the app restarts. Every release is signed with the same certificate, so macOS keeps its permissions.
     func install() {
         guard let version = available, !busy else { return }
         let alert = NSAlert()
         alert.messageText = "Update to Abel's Mac Fix \(version)?"
-        alert.informativeText = "The app restarts after updating. macOS then asks you to allow Accessibility and Input Monitoring again."
+        alert.informativeText = "The app restarts after updating."
         alert.addButton(withTitle: "Update")
         alert.addButton(withTitle: "Cancel")
         NSApp.activate(ignoringOtherApps: true)

@@ -57,7 +57,8 @@ struct Command: Identifiable {
 final class Commands: ObservableObject {
     static let shared = Commands()
 
-    static let all: [Command] = {
+    static var all: [Command] { fixed + Layouts.shared.commands }
+    private static let fixed: [Command] = {
         let co = controlKey | optionKey
         func snap(_ id: String, _ title: String, _ symbol: String, _ s: Snap, _ code: Int, _ mods: Int? = nil) -> Command {
             Command(id, title, .windows, symbol, Shortcut(code, mods ?? co)) { WindowSnap.perform(s) }
@@ -81,6 +82,7 @@ final class Commands: ObservableObject {
             snap("nextScreen", "Move to the Next Screen", "arrow.right.to.line", .nextScreen, kVK_RightArrow, co | cmdKey),
             Command("swap", "Swap the Two Halves", .windows, "arrow.left.arrow.right") { WindowSnap.swapHalves() },
             Command("tile", "Fit All Windows (again to undo)", .windows, "rectangle.grid.2x2") { toggleTiling() },
+            Command("saveLayout", "Save Windows as a Layout…", .windows, "rectangle.3.group") { Layouts.shared.saveAs() },
 
             Command("clipboard", "Clipboard History", .clipboard, "doc.on.clipboard", Shortcut(kVK_ANSI_C, cmdKey | optionKey)) { ClipboardWindow.toggle() },
             Command("plain", "Remove Formatting From the Clipboard", .clipboard, "textformat") { Clipboard.shared.makePlain() },
@@ -144,6 +146,7 @@ final class Commands: ObservableObject {
         }
         set(c.preset, for: c)
     }
+    func layoutsChanged() { objectWillChange.send(); apply() }
     func resetAll() { Pref.set(nil, "shortcuts"); message = ""; objectWillChange.send(); apply() }
 
     // Waits for the next key press in the settings window. Esc cancels, Delete removes the shortcut.

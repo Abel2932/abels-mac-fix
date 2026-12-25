@@ -36,6 +36,7 @@ struct SettingsView: View {
     @ObservedObject var awake = AutoAwake.shared
     @ObservedObject var commands = Commands.shared
     @ObservedObject var updater = Updater.shared
+    @ObservedObject var layouts = Layouts.shared
 
     var body: some View {
         HStack(spacing: 0) {
@@ -134,6 +135,15 @@ struct SettingsView: View {
                 bigSpotFollows = on; Pref.set(on, "bigSpotFollows"); updateFocusTimer()
             })).disabled(!tilingOn)
         } footer: { note("Press again to put them all back. Only the screen you're working on changes.") }
+        Section("Layouts") {
+            ForEach(layouts.all) { LayoutRow(layout: $0) }
+            Toggle("Open apps that aren't running", isOn: model.bind({ Layouts.opensApps }, { Layouts.opensApps = $0 }))
+            HStack {
+                note("Remembers where your windows are, so one shortcut puts them all back. Press it again to undo.")
+                Spacer()
+                Button("Save Windows…") { layouts.saveAs() }
+            }
+        }
         Section {
             // Turning it on first explains the side effect; it only turns on after "Turn On".
             Toggle("One-handed tiling with Right ⌥ and the arrows", isOn: model.bind({ OneHandTiling.enabled }, { on in
@@ -279,6 +289,35 @@ struct SettingsView: View {
         panel.allowsMultipleSelection = true
         panel.prompt = "Add"
         if panel.runModal() == .OK { panel.urls.forEach(awake.add) }
+    }
+}
+
+struct LayoutRow: View {
+    let layout: Layout
+    @ObservedObject var commands = Commands.shared
+
+    var body: some View {
+        let apps = layout.spots.reduce(into: [String]()) { if !$0.contains($1.app) { $0.append($1.app) } }
+        HStack {
+            Text(layout.name).lineLimit(1)
+            ForEach(apps.prefix(6), id: \.self) { app in
+                if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app) {
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 18, height: 18)
+                        .accessibilityLabel(url.deletingPathExtension().lastPathComponent)
+                }
+            }
+            Spacer()
+            Text(commands.shortcut(Layouts.command(layout))?.label ?? "").foregroundStyle(.secondary)
+            Menu {
+                Button("Use Now") { Layouts.shared.use(layout.id) }
+                Button("Replace With Current Windows…") { Layouts.shared.update(layout.id) }
+                Button("Rename…") { Layouts.shared.rename(layout.id) }
+                Button("Change Shortcut") { SettingsModel.shared.page = .shortcuts }
+                Divider()
+                Button("Delete…") { Layouts.shared.delete(layout.id) }
+            } label: { Image(systemName: "ellipsis.circle") }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("Options for \(layout.name)")
+        }
     }
 }
 
