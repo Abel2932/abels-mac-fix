@@ -108,6 +108,7 @@ Trash. Turn off Drag to Switch Apps and the screen glow first, so the Dock and C
 ## Good to know
 
 - **Updates:** once a day it asks GitHub for the latest version number and offers **Update to …** in the menu.
+  You also get one notification per new version, if you allow notifications.
   Nothing about your Mac is sent.
 - **The blue keyboard-and-mouse icon** in the menu bar (macOS 27.3+) is normal: macOS shows it for every app that
   watches key presses or clicks. The app only looks for its own shortcuts.

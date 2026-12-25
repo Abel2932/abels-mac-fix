@@ -1,12 +1,13 @@
 import AppKit
 import Combine
 import CryptoKit
+import UserNotifications
 
 // Checks GitHub once a day for a newer release, and installs it with one click after asking.
 // Every release zip is signed with a key that only the developer has. The app checks that signature, which also
 // covers the version number, before it replaces anything, so a changed or older download is never installed.
 // Only the downloaded app updates itself; a copy built from the source code doesn't.
-final class Updater: ObservableObject {
+final class Updater: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
     static let shared = Updater()
     private static let repo = "https://github.com/Abel2932/abels-mac-fix"
     private static let publicKey = "Gjqtpwc3fWzwQVO57u3uGtJQAUX6FqyIxB4rVdTjuJ8="
@@ -17,6 +18,7 @@ final class Updater: ObservableObject {
     @Published private(set) var available: String?  // a newer version on GitHub
     @Published private(set) var status = ""
     @Published private(set) var busy = false
+    private var installWhenFound = false  // the notification was clicked before this launch had checked
 
     static var current: String? {
         guard Bundle.main.bundleURL.pathExtension == "app" else { return nil }
@@ -25,6 +27,7 @@ final class Updater: ObservableObject {
 
     func start() {
         guard Self.current != nil else { return }
+        UNUserNotificationCenter.current().delegate = self
         DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in self?.check() }
         Timer.scheduledTimer(withTimeInterval: 24 * 3600, repeats: true) { [weak self] _ in self?.check() }.tolerance = 3600
     }
@@ -42,11 +45,49 @@ final class Updater: ObservableObject {
             let tag = response?.url?.lastPathComponent ?? ""
             DispatchQueue.main.async {
                 guard let self else { return }
-                guard let latest = Self.version(fromTag: tag) else { self.status = "Couldn't check for updates."; return }
+                guard let latest = Self.version(fromTag: tag) else {
+                    self.status = "Couldn't check for updates."; self.installWhenFound = false; return
+                }
                 self.available = Self.isNewer(latest, than: current) ? latest : nil
                 self.status = self.available.map { "Version \($0) is available." } ?? "You have the latest version (\(current))."
+                if self.available == nil { UNUserNotificationCenter.current().removeAllDeliveredNotifications() }
+                if self.installWhenFound { self.installWhenFound = false; self.install() }
+                else if let found = self.available, !manual { self.notify(found) }
             }
         }.resume()
+    }
+
+    // ---- the notification ----
+    // One per new version. macOS asks whether notifications are allowed the first time there is one to show, not
+    // before. A version counts as shown only once macOS took it, so an unanswered question is asked again next time.
+    private func notify(_ version: String) {
+        guard Pref.d.string(forKey: "updateNotified") != version else { return }
+        let center = UNUserNotificationCenter.current()
+        center.requestAuthorization(options: [.alert]) { allowed, _ in
+            guard allowed else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "Abel's Mac Fix \(version) is out"
+            content.body = "Click to update."
+            center.add(UNNotificationRequest(identifier: "update", content: content, trigger: nil)) { error in
+                if error == nil { Pref.set(version, "updateNotified") }
+            }
+        }
+    }
+
+    // Show it even while Settings is in front.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+        done([.banner, .list])
+    }
+
+    // Clicking it does the same as "Update to …" in the menu, which asks before it installs.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler done: @escaping () -> Void) {
+        done()
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
+        DispatchQueue.main.async {
+            if self.available != nil { self.install() } else { self.installWhenFound = true; self.check(manual: true) }
+        }
     }
 
     // "v1.2.3" -> "1.2.3"; anything else -> nil.
