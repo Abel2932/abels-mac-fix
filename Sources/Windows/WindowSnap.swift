@@ -3,12 +3,21 @@ import Carbon.HIToolbox
 
 // Window snapping: moves the window you're using to a half, quarter or third of the screen it's on, or to the next
 // screen. The shortcuts are in Commands.swift. Pressing left, right, top or bottom again makes that side a third,
-// then two thirds, then a half again.
+// then two thirds, then a half again, and the window on the other side (or the next one behind) fills the rest.
 enum Snap: CaseIterable {
     case left, right, top, bottom, topLeft, topRight, bottomLeft, bottomRight, firstThird, centerThird, lastThird, full
     case prevScreen, nextScreen
 
-    var isHalf: Bool { [.left, .right, .top, .bottom].contains(self) }
+    var isHalf: Bool { opposite != nil }
+    var opposite: Snap? {
+        switch self {
+        case .left: .right
+        case .right: .left
+        case .top: .bottom
+        case .bottom: .top
+        default: nil
+        }
+    }
 }
 
 // Where a window goes inside `area` (top-left origin, the Accessibility coordinate system). `share` is how much of
@@ -54,6 +63,7 @@ func moveRect(_ frame: CGRect, from a: CGRect, to b: CGRect) -> CGRect {
 enum WindowSnap {
     static var enabled = Pref.bool("snapOn", default: true) { didSet { Pref.set(enabled, "snapOn"); apply() } }
     static var cycles = Pref.bool("snapCycles", default: true) { didSet { Pref.set(cycles, "snapCycles") } }
+    static var pairs = Pref.bool("snapPairs", default: true) { didSet { Pref.set(pairs, "snapPairs") } }
     static var gap = CGFloat(Pref.float("windowGap", default: 0)) { didSet { Pref.set(Float(gap), "windowGap") } }
 
     static func apply() { Commands.shared.apply() }
@@ -74,13 +84,22 @@ enum WindowSnap {
     // Where each window was before it was first snapped, and where it was put. If it's no longer there, it was
     // moved by hand since, so that new place is what "put back" should return to.
     private static var moved: [(window: AXUIElement, original: CGRect, placed: CGRect)] = []
-    private static func place(_ w: AXUIElement, from now: CGRect, to target: CGRect) {
+    @discardableResult
+    private static func place(_ w: AXUIElement, from now: CGRect, to target: CGRect) -> CGRect {
         let i = moved.firstIndex { CFEqual($0.window, w) }
         let old = i.map { moved.remove(at: $0) }
         setFrame(w, target)
         let original = old.map { near($0.placed, now) ? $0.original : now } ?? now
-        moved.append((w, original, frameOf(w) ?? target))  // some apps round the size, so remember what they did
+        let got = settled(w, from: now, to: target)  // some apps round the size, so remember what they did
+        moved.append((w, original, got))
         if moved.count > 30 { moved.removeFirst() }
+        return got
+    }
+    // Where the window ended up. Some apps take a moment to resize, so give one that hasn't moved yet a little time.
+    private static func settled(_ w: AXUIElement, from now: CGRect, to target: CGRect) -> CGRect {
+        var got = frameOf(w) ?? target
+        for _ in 0..<8 where near(got, now) && !near(target, now) { usleep(15_000); got = frameOf(w) ?? target }
+        return got
     }
     static func near(_ a: CGRect, _ b: CGRect) -> Bool {
         abs(a.minX - b.minX) < 3 && abs(a.minY - b.minY) < 3 && abs(a.width - b.width) < 3 && abs(a.height - b.height) < 3
@@ -97,6 +116,11 @@ enum WindowSnap {
         guard let (w, frame, _) = current() else { return }
         guard let i = moved.firstIndex(where: { CFEqual($0.window, w) }), near(moved[i].placed, frame) else { HUD.show("Nothing to put back"); return }
         setFrame(w, moved.remove(at: i).original)
+        // The window that was moved along with it goes back too, if it's still where it was put.
+        guard let l = last, CFEqual(l.window, w), let other = l.other, let now = frameOf(other),
+              let j = moved.firstIndex(where: { CFEqual($0.window, other) }), near(moved[j].placed, now) else { return }
+        setFrame(other, moved.remove(at: j).original)
+        last = nil
     }
 
     // Same size (or as much of it as fits), in the middle of the screen.
@@ -152,7 +176,77 @@ enum WindowSnap {
 
     // The size after `share` when the same side is pressed again: half, third, two thirds, half...
     static func nextShare(_ share: CGFloat) -> CGFloat { share == 0.5 ? 1.0 / 3 : share < 0.5 ? 2.0 / 3 : 0.5 }
-    private static var last: (window: AXUIElement, snap: Snap, share: CGFloat, placed: CGRect)?
+    private static var last: (window: AXUIElement, snap: Snap, share: CGFloat, placed: CGRect, at: Date, other: AXUIElement?)?
+
+    // How much of the screen a window on this side takes, if it sits exactly on a half, third or two thirds.
+    static func share(of frame: CGRect, _ snap: Snap, in a: CGRect) -> CGFloat? {
+        [0.5, 1.0 / 3, 2.0 / 3].first { near(frame, gapped(snapRect(snap, in: a, share: $0), in: a, gap: gap)) }
+    }
+
+    // What's left of the screen next to a window that sits on one side of it.
+    static func rest(_ snap: Snap, of f: CGRect, in a: CGRect) -> CGRect {
+        let side = { (edge: CGFloat, limit: CGFloat) in max(0, (edge - limit) * (edge > limit ? 1 : -1) + gap / 2) }
+        return switch snap {
+        case .left: gapped(CGRect(x: a.minX + side(f.maxX, a.minX), y: a.minY, width: a.maxX - a.minX - side(f.maxX, a.minX), height: a.height), in: a, gap: gap)
+        case .right: gapped(CGRect(x: a.minX, y: a.minY, width: a.width - side(f.minX, a.maxX), height: a.height), in: a, gap: gap)
+        case .top: gapped(CGRect(x: a.minX, y: a.minY + side(f.maxY, a.minY), width: a.width, height: a.height - side(f.maxY, a.minY)), in: a, gap: gap)
+        case .bottom: gapped(CGRect(x: a.minX, y: a.minY, width: a.width, height: a.height - side(f.minY, a.maxY)), in: a, gap: gap)
+        default: a
+        }
+    }
+
+    // The other resizable windows you can see on this screen, front to back.
+    private static func behind(_ w: AXUIElement, on screen: NSScreen) -> [(window: AXUIElement, frame: CGRect)] {
+        let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        var all = movableWindows().filter { !CFEqual($0, w) }.compactMap { win in frameOf(win).map { (window: win, frame: $0) } }
+            .filter { self.screen(of: $0.frame) == screen }
+        let resizable = { (w: AXUIElement) -> Bool in
+            var can = DarwinBoolean(false)
+            return AXUIElementIsAttributeSettable(w, kAXSizeAttribute as CFString, &can) == .success && can.boolValue
+        }
+        var sorted: [(window: AXUIElement, frame: CGRect)] = []
+        for one in info where one[kCGWindowLayer as String] as? Int == 0 {
+            guard let pid = one[kCGWindowOwnerPID as String] as? pid_t, let dict = one[kCGWindowBounds as String] as? NSDictionary,
+                  let r = CGRect(dictionaryRepresentation: dict),
+                  let i = all.firstIndex(where: { var p: pid_t = 0; AXUIElementGetPid($0.window, &p); return p == pid && near($0.frame, r) }) else { continue }
+            sorted.append(all.remove(at: i))
+        }
+        return (sorted + all).filter { resizable($0.window) }  // the list lags behind a window that was just moved: those come last
+    }
+
+    // Puts the window on one side. Pressed again: the next size, and the other window fills the rest.
+    private static func side(_ snap: Snap, _ opposite: Snap, _ w: AXUIElement, _ frame: CGRect, _ here: NSScreen) {
+        let a = area(here), target = { (s: CGFloat) in gapped(snapRect(snap, in: a, share: s), in: a, gap: gap) }
+        // Quick presses count as "again" even if the app is still busy resizing.
+        let l = last.flatMap { CFEqual($0.window, w) && $0.snap == snap && (near($0.placed, frame) || Date().timeIntervalSince($0.at) < 1) ? $0 : nil }
+        let before = cycles ? l?.share ?? share(of: frame, snap, in: a) : nil
+        var size = before.map(nextShare) ?? 0.5
+        var got = place(w, from: frame, to: target(size))
+        // An app that can't get that small looks as if nothing happened, so go straight on to the next size.
+        if before != nil, near(got, frame), !near(target(size), frame) { size = nextShare(size); got = place(w, from: frame, to: target(size)) }
+        var other: AXUIElement?
+        if cycles, pairs {
+            let windows = behind(w, on: here)
+            // One that's already on the other side, else (only when pressed again) the next one behind.
+            // One that's mostly hidden by others doesn't count.
+            let seen = windows.enumerated().filter { i, one in !windows[..<i].contains { overlap($0.frame, one.frame) > 0.5 } }.map(\.element)
+            // After a quick press the window it was just paired with stays the one.
+            let quick = l.map { Date().timeIntervalSince($0.at) < 1 } ?? false
+            let next = l?.other.flatMap { o in (quick ? windows : seen).first { CFEqual($0.window, o) } }
+                ?? seen.first { share(of: $0.frame, opposite, in: a) != nil } ?? (before == nil ? nil : seen.first)
+            if let next {
+                other = next.window
+                let want = rest(snap, of: got, in: a), its = place(next.window, from: next.frame, to: want)
+                // If that one can't get small enough, it keeps its size at the screen's edge and this one gets less.
+                if its.width > want.width + 3 || its.height > want.height + 3 {
+                    let kept = CGRect(x: snap == .left ? want.maxX - its.width : want.minX, y: snap == .top ? want.maxY - its.height : want.minY, width: its.width, height: its.height)
+                    let fit = place(next.window, from: its, to: kept)
+                    got = place(w, from: got, to: rest(opposite, of: fit, in: a))
+                }
+            }
+        }
+        last = (w, snap, size, got, Date(), other)
+    }
 
     static func perform(_ snap: Snap) {
         guard let (w, frame, here) = current() else { return }
@@ -164,10 +258,9 @@ enum WindowSnap {
             let j = (i + (snap == .nextScreen ? 1 : screens.count - 1)) % screens.count
             place(w, from: frame, to: moveRect(frame, from: a, to: area(screens[j])))
         default:
-            var share: CGFloat = 0.5
-            if cycles, snap.isHalf, let l = last, CFEqual(l.window, w), l.snap == snap, near(l.placed, frame) { share = nextShare(l.share) }
-            place(w, from: frame, to: gapped(snapRect(snap, in: a, share: share), in: a, gap: gap))
-            last = (w, snap, share, moved.last?.placed ?? frame)
+            if let opposite = snap.opposite { side(snap, opposite, w, frame, here); return }
+            place(w, from: frame, to: gapped(snapRect(snap, in: a), in: a, gap: gap))
+            last = nil
         }
     }
 }

@@ -331,6 +331,18 @@ if CommandLine.arguments.contains("--test") {
     let gl = gapped(snapRect(.left, in: odd), in: odd, gap: 12), gr = gapped(snapRect(.right, in: odd), in: odd, gap: 12)
     assert(gl.minX == 12 && gl.minY == 37 && gr.minX - gl.maxX == 12 && gr.maxX == odd.maxX - 12)
     assert(WindowSnap.fills(gl, snapRect(.left, in: odd)) && gapped(gl, in: odd, gap: 0) == gl)
+    // What's left next to a window is exactly the other side, with and without gaps.
+    let wasGap = WindowSnap.gap
+    for g: CGFloat in [0, 12] {
+        WindowSnap.gap = g
+        for (one, two) in [(Snap.left, Snap.right), (.right, .left), (.top, .bottom), (.bottom, .top)] {
+            for s: CGFloat in [0.5, 1.0 / 3, 2.0 / 3] {
+                let f = gapped(snapRect(one, in: odd, share: s), in: odd, gap: g), o = gapped(snapRect(two, in: odd, share: 1 - s), in: odd, gap: g)
+                assert(WindowSnap.near(WindowSnap.rest(one, of: f, in: odd), o)); assert(WindowSnap.share(of: f, one, in: odd) == s)
+            }
+        }
+    }
+    WindowSnap.gap = wasGap
     // Right Shift is read from the event, not counted.
     assert(rightShiftDown(CGEventFlags(rawValue: 0x20004)) && !rightShiftDown(CGEventFlags(rawValue: 0x20002)))
     // Trackpad edges can each do something else, or nothing.

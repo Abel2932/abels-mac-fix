@@ -28,7 +28,7 @@ for finer steps.
 | Shortcut | Does |
 |---|---|
 | **Option + Right Shift** | Fit every window on the screen; press again to put them all back |
-| **Control + Option + ← → ↑ ↓** | Left, right, top, bottom half; press again for a third, then two thirds |
+| **Control + Option + ← → ↑ ↓** | Left, right, top, bottom half; press again for a third, then two thirds. The other window fills the rest |
 | **Control + Option + U I J K** | Quarters: top left, top right, bottom left, bottom right |
 | **Control + Option + D F G** | Left, middle, right third |
 | **Control + Option + Return** | Fill the screen (without full screen); again to undo |

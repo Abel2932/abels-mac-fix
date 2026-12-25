@@ -118,6 +118,8 @@ struct SettingsView: View {
             Toggle("Snap windows with shortcuts", isOn: model.bind({ WindowSnap.enabled }, { WindowSnap.enabled = $0 }))
             Toggle("Press a side again for a third, then two thirds", isOn: model.bind({ WindowSnap.cycles }, { WindowSnap.cycles = $0 }))
                 .disabled(!WindowSnap.enabled)
+            Toggle("The other window fills the rest", isOn: model.bind({ WindowSnap.pairs }, { WindowSnap.pairs = $0 }))
+                .disabled(!WindowSnap.enabled || !WindowSnap.cycles)
             Picker("Space between windows", selection: model.bind({ Int(WindowSnap.gap) }, { WindowSnap.gap = CGFloat($0) })) {
                 Text("None").tag(0); Text("Small").tag(6); Text("Medium").tag(12)
             }
