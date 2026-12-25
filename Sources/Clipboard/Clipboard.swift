@@ -11,6 +11,16 @@ struct ClipItem: Identifiable {
     let thumb: NSImage?
     let file: URL?
     var isImage: Bool { text == nil }
+    var pinned = false
+    var app: String?       // the app it was copied in
+    var date = Date()
+
+    // "#ff8800" is shown with its colour.
+    var color: NSColor? {
+        guard let t = text?.trimmingCharacters(in: .whitespacesAndNewlines), t.count == 7, t.hasPrefix("#"),
+              t.dropFirst().allSatisfy(\.isHexDigit), let v = Int(t.dropFirst(), radix: 16) else { return nil }
+        return NSColor(srgbRed: CGFloat(v >> 16) / 255, green: CGFloat(v >> 8 & 0xff) / 255, blue: CGFloat(v & 0xff) / 255, alpha: 1)
+    }
 
     init(text: String) { self.text = text; png = nil; thumb = nil; file = nil }
     init(png: Data?, thumb: NSImage?, file: URL? = nil) { text = nil; self.png = png; self.thumb = thumb; self.file = file }
@@ -22,10 +32,13 @@ struct ClipItem: Identifiable {
     }
 }
 
-// Clipboard history of texts and images. Kept in memory only: never written to disk, gone when the app quits.
+// Clipboard history of texts and images. Kept in memory only and gone when the app quits, except for texts you pin:
+// those are saved in a file only you can read, so they're still there next time.
 final class Clipboard: ObservableObject {
     static let shared = Clipboard()
-    static let limit = 25, imageLimit = 10
+    static let sizes = [25, 50, 100, 200], imageLimit = 10
+    static var limit = max(25, min(200, Pref.d.object(forKey: "clipboardLimit") as? Int ?? 25)) { didSet { Pref.set(limit, "clipboardLimit") } }
+    static var pastes = Pref.bool("clipboardPastes", default: true) { didSet { Pref.set(pastes, "clipboardPastes") } }
     static let maxImageBytes = 10_000_000, maxImagePixels = 40_000_000  // skip anything bigger (huge scans, raw photos)
     @Published private(set) var items: [ClipItem] = []
     private(set) var enabled = Pref.bool("clipboardOn", default: true)
@@ -38,6 +51,7 @@ final class Clipboard: ObservableObject {
     ].map { NSPasteboard.PasteboardType($0) })
 
     func start() {
+        items = Self.loadPins()
         let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.check() }
         timer.tolerance = 0.2
         RunLoop.main.add(timer, forMode: .common)
@@ -49,15 +63,17 @@ final class Clipboard: ObservableObject {
         lastChange = pb.changeCount
         let types = pb.types ?? []
         guard enabled, !types.contains(where: Self.secretTypes.contains) else { return }
+        let app = NSWorkspace.shared.frontmostApplication?.localizedName
+        func add(_ item: ClipItem) { var i = item; i.app = app; items = Self.adding(i, to: items) }
         if let file = Self.imageFile(pb), let item = Self.image(from: file) {
             // An image file copied in Finder: show the picture, not its name.
-            items = Self.adding(item, to: items)
+            add(item)
         } else if let text = pb.string(forType: .string) {
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-            items = Self.adding(ClipItem(text: text), to: items)
+            add(ClipItem(text: text))
         } else if !types.contains(.fileURL), let item = Self.image(from: pb) {
             // Copied files come with their icon as a picture; only real images (screenshots, "Copy Image") count.
-            items = Self.adding(item, to: items)
+            add(item)
         }
     }
 
@@ -111,12 +127,69 @@ final class Clipboard: ObservableObject {
         return img
     }
 
-    // Newest first, no duplicates, at most `limit` entries and `imageLimit` images.
+    // Newest first, no duplicates, at most `limit` entries and `imageLimit` images. Pinned ones don't count and
+    // are never dropped. Copying something again keeps its pin and the app it first came from.
     static func adding(_ item: ClipItem, to list: [ClipItem]) -> [ClipItem] {
-        var out = [item] + list.filter { !$0.same(as: item) }
-        var images = 0
-        out = out.filter { !$0.isImage || { images += 1; return images <= imageLimit }() }
-        return Array(out.prefix(limit))
+        var new = item
+        if let old = list.first(where: { $0.same(as: item) }) { new.pinned = old.pinned; new.app = old.app ?? item.app }
+        var images = 0, total = 0
+        return ([new] + list.filter { !$0.same(as: item) }).filter { i in
+            if i.pinned { return true }
+            if i.isImage { images += 1; if images > imageLimit { return false } }
+            total += 1
+            return total <= limit
+        }
+    }
+
+    // Pinned first, then newest; only texts (or apps) containing every typed word, whatever the case or accents.
+    static func matches(_ query: String, _ list: [ClipItem]) -> [ClipItem] {
+        let fold = { (s: String) in s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
+        let words = fold(query).split(separator: " ")
+        let found = words.isEmpty ? list : list.filter { i in
+            let hay = fold((i.text ?? "image \(i.file?.lastPathComponent ?? "")") + " " + (i.app ?? ""))
+            return words.allSatisfy { hay.contains($0) }
+        }
+        return found.filter(\.pinned) + found.filter { !$0.pinned }
+    }
+
+    func setItems(_ list: [ClipItem]) { items = list }  // for the self-check
+    func togglePin(_ item: ClipItem) {
+        guard let i = items.firstIndex(where: { $0.id == item.id }) else { return }
+        items[i].pinned.toggle()
+        savePins()
+    }
+    func remove(_ item: ClipItem) {
+        items.removeAll { $0.id == item.id }
+        if item.pinned { savePins() }
+    }
+
+    static var pinsFile = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("Abel's Mac Fix/pins.json")
+    static func loadPins() -> [ClipItem] {
+        guard let data = try? Data(contentsOf: pinsFile), let texts = try? JSONDecoder().decode([String].self, from: data) else { return [] }
+        return texts.map { var i = ClipItem(text: $0); i.pinned = true; return i }
+    }
+    private func savePins() {
+        let texts = items.filter(\.pinned).compactMap(\.text), fm = FileManager.default
+        if texts.isEmpty { try? fm.removeItem(at: Self.pinsFile); return }
+        do {
+            try fm.createDirectory(at: Self.pinsFile.deletingLastPathComponent(), withIntermediateDirectories: true,
+                                   attributes: [.posixPermissions: 0o700])
+            try JSONEncoder().encode(texts).write(to: Self.pinsFile, options: .atomic)
+            try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Self.pinsFile.path)
+        } catch { print("clipboard: couldn't save the pinned texts: \(error.localizedDescription)") }
+    }
+
+    // Keeps only the text, so it pastes without fonts, colours or links.
+    func makePlain() {
+        let pb = NSPasteboard.general
+        guard let text = pb.string(forType: .string) else { HUD.show("There's no text on the clipboard"); return }
+        // Something marked as a secret keeps its mark, so no clipboard history records it.
+        let marks = (pb.types ?? []).filter(Self.secretTypes.contains)
+        pb.clearContents()
+        pb.setString(text, forType: .string)
+        marks.forEach { pb.setData(Data(), forType: $0) }
+        HUD.show("Formatting removed")
     }
 
     static func preview(_ text: String) -> String {
@@ -146,7 +219,7 @@ final class Clipboard: ObservableObject {
         }
     }
 
-    func clear() { items.removeAll() }
+    func clear() { items.removeAll { !$0.pinned } }  // pinned ones stay until they're unpinned
 
     func setEnabled(_ on: Bool) {
         enabled = on

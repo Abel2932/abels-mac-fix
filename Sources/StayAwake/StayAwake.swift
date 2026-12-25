@@ -66,6 +66,18 @@ enum StayAwake {
         if running || asking || started { done(true) } else { startHelper(done) }  // a running helper picks up the new time
     }
 
+    // From Quick Actions or a shortcut: minutes, or nil to turn it off.
+    static func command(_ minutes: Int?) {
+        guard let minutes else {
+            turnOff(); AutoAwake.shared.userTurnedOffStayAwake(); HUD.show("Stay Awake off"); MenuBar.shared.refreshIcon(); return
+        }
+        AutoAwake.shared.userChoseTimer()
+        turnOn(minutes: minutes) { ok in
+            HUD.show(ok ? (minutes == untilTurnedOff ? "Staying awake" : "Staying awake for \(minutes) minutes") : "Stay Awake wasn't turned on", red: !ok)
+            MenuBar.shared.refreshIcon()
+        }
+    }
+
     static func turnOff() {
         // "0" means off. The file stays, so a helper still waiting on its password starts up idle instead of quitting.
         try? "0".write(toFile: flag, atomically: true, encoding: .utf8)

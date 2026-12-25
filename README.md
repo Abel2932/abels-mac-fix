@@ -3,8 +3,9 @@
 A small, free menu-bar app for MacBooks that adds the things macOS is missing: trackpad sliders, window tiling,
 Finder cut and paste, a volume slider for every app, clipboard history, mouse fixes and a stay-awake switch.
 
-Everything is turned on or off from the **menu-bar icon**; the rest is under **Settings…** (Command + ,).
-Light on your Mac: about **12 MB** of memory and close to **0% CPU** while idle.
+The main switches are in the **menu-bar icon**; everything else is under **Settings…**. Or press **Control + Option + P**
+and type what you want to do.
+Light on your Mac: about **13 MB** of memory and close to **0% CPU** while idle (more while its windows are open).
 
 ## What it does
 
@@ -19,18 +20,24 @@ Hold **Option** and slide one finger along an edge of the trackpad. The middle o
 | Bottom middle | left / right | Keyboard backlight |
 | Top middle | left / right | Skip 5 seconds back / forward in what's playing |
 
-**Size** and **Speed** in the menu make the strips wider or narrower and the steps longer or shorter.
+Settings → Trackpad lets you choose what each edge does, and how wide and fast the strips are. Add the **left Shift**
+for finer steps.
 
 ### Windows *(on)*
 
 | Shortcut | Does |
 |---|---|
 | **Option + Right Shift** | Fit every window on the screen; press again to put them all back |
-| **Control + Option + ← / →** | Left / right half |
-| **Control + Option + Return** | Fill the screen (without full screen) |
+| **Control + Option + ← → ↑ ↓** | Left, right, top, bottom half; press again for a third, then two thirds |
+| **Control + Option + U I J K** | Quarters: top left, top right, bottom left, bottom right |
+| **Control + Option + D F G** | Left, middle, right third |
+| **Control + Option + Return** | Fill the screen (without full screen); again to undo |
+| **Control + Option + C** | Centre the window |
+| **Control + Option + Delete** | Put the window back where it was |
 | **Control + Option + Command + ← / →** | Move the window to the other screen |
 
-- **Fit every window** lays the windows out in a grid. With three, the one you click gets the big right half; turn
+- You can also click a position in the menu. Every shortcut can be changed or removed in **Settings → Shortcuts**.
+- **Fit every window** lays the windows of the screen you're working on out in a grid. With three, the one you click gets the big right half; turn
   that off with **With 3 windows, the one you click gets the big spot** in Settings → Windows.
 - **One-handed tiling** *(off, Settings → Windows)*: **Right Option + ← / →** halves, **↑** fill (again to undo),
   **↓** swap the two halves. While it's on, Right Option + arrow no longer jumps word by word; left Option still does.
@@ -41,9 +48,9 @@ Hold **Option** and slide one finger along an edge of the trackpad. The middle o
 |---|---|---|
 | **Volume per app** | A slider and an output for every app playing sound, e.g. music in headphones, a call on the speakers (macOS 14.2+) | On |
 | **Volume per output** | Remembers your volume for speakers and each pair of headphones | On |
-| **Clipboard history** | **Option + Command + C** shows your last 25 copies; click one to copy it again. Kept in memory only, passwords skipped | On |
+| **Clipboard history** | **Option + Command + C**: type to search, Return to paste, **Command + P** to pin. Passwords skipped | On |
 | **Finder cut and paste** | **Command + X**, then **Command + V** moves files. **Option + Command + P** copies a file's path | On |
-| **Mic mute** | **Right Option + M** mutes every microphone for every app (Right Option + M then no longer types µ) | Off |
+| **Mic mute** | In the menu, or with **Right Option + M** once that's on in Settings: mutes every microphone for every app (Right Option + M then no longer types µ) | Off |
 | **Drag to switch apps** | While dragging a file, rest it on a window or Dock icon and that app comes to the front. The Dock restarts once when you switch it | Off |
 | **Mouse** | Smooth scrolling, back / forward on the side buttons, reverse only the mouse wheel, Shift + scroll fix for games | Side buttons and game fix on |
 | **Dock** | Click the active app's Dock icon to hide it; instant Dock popup | Off |
@@ -80,14 +87,14 @@ curl -fsSL https://raw.githubusercontent.com/Abel2932/abels-mac-fix/main/install
 ### Permissions
 
 Turn on **Abel's Mac Fix** in **System Settings → Privacy & Security** under:
-- **Accessibility**: the sliders, moving windows and the mouse fixes. Shortcuts only watch their own keys, never
+- **Accessibility**: the sliders, moving windows, the mouse fixes and pasting from the clipboard history. Shortcuts only watch their own keys, never
   what you type.
 - **Input Monitoring**: the Option + Right Shift shortcut.
 - **System Audio Recording** (asked the first time you change an app's volume): to turn that app up or down.
   Nothing is recorded.
 - **Bluetooth** (only for the lid-closed switch): to turn Bluetooth off and on.
 
-It starts at every login. After an update, macOS asks for Accessibility and Input Monitoring again.
+A setup window shows what's still missing. It starts at every login (switch that off in Settings → General). After an update, macOS asks for Accessibility and Input Monitoring again.
 
 ## Uninstall
 
@@ -105,15 +112,18 @@ Trash. Turn off Drag to Switch Apps and the screen glow first, so the Dock and C
 - **The blue keyboard-and-mouse icon** in the menu bar (macOS 27.3+) is normal: macOS shows it for every app that
   watches key presses or clicks. The app only looks for its own shortcuts.
 - The trackpad sliders and the skip use Apple's private frameworks, so a future macOS update could break them.
-- Tiling only uses the main screen; some apps can't shrink to fit exactly.
+- **Clipboard:** the history is kept in memory and gone when the app quits. Texts you pin are saved, unencrypted, in a file
+  only your account can read; uninstalling removes it.
+- Can't find the menu-bar icon? Open the app again and Settings appears.
+- Some apps can't shrink to fit a tile exactly.
 - Log file: `~/Library/Logs/abels-mac-fix.log`
 
 ## What's in this repository
 
 | Folder | What's inside |
 |---|---|
-| `Sources/App` | Starting up, the menu, Settings, shortcuts, updates and the trackpad sliders (`main.swift`) |
-| `Sources/Trackpad` | Skipping in what's playing |
+| `Sources/App` | Starting up, the menu, Quick Actions, Settings, shortcuts, updates and the trackpad sliders (`main.swift`) |
+| `Sources/Trackpad` | What each edge does, skipping in what's playing |
 | `Sources/Windows` | Tiling, snapping, one-handed tiling, drag to switch apps, the Dock, Hold ⌘Q |
 | `Sources/Finder` | Cut and paste, copying a file's path |
 | `Sources/Sound` | Volume per app and per output, mic mute, Bluetooth with the lid closed |

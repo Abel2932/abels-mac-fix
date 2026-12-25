@@ -21,5 +21,7 @@ if [ "$(defaults read com.trackpadzones.agent dockSpringOff 2>/dev/null)" = 1 ];
     killall Dock 2>/dev/null || true
 fi
 defaults delete com.trackpadzones.agent 2>/dev/null || true   # its saved settings
+rm -f "$HOME/Library/Application Support/Abel's Mac Fix/pins.json"   # pinned clipboard texts
+rmdir "$HOME/Library/Application Support/Abel's Mac Fix" 2>/dev/null || true
 echo "Abel's Mac Fix removed. You can also remove it from Accessibility and Input Monitoring"
 echo "in System Settings > Privacy & Security."

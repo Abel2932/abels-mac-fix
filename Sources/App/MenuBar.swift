@@ -25,7 +25,23 @@ final class MenuBar: NSObject, NSMenuDelegate {
         menu.autoenablesItems = false
         item.menu = menu
         self.item = item
+        refreshIcon()
+        let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in self?.refreshIcon() }
+        timer.tolerance = 3
+        RunLoop.main.add(timer, forMode: .common)
     }
+
+    // The icon tells what's going on: a trackpad normally, a cup
+    // means the Mac is being kept awake, and a crossed-out microphone that it's muted.
+    private var shown = ""
+    func refreshIcon() {
+        let now = MicMute.isMuted() ? "mic.slash.fill" : StayAwake.until != nil ? "cup.and.saucer.fill" : "pad"
+        guard now != shown else { return }
+        shown = now
+        item?.button?.image = now == "pad" ? Self.icon() : NSImage(systemSymbolName: now,
+            accessibilityDescription: now == "mic.slash.fill" ? "Abel's Mac Fix, microphone muted" : "Abel's Mac Fix, staying awake")
+    }
+    func menuDidClose(_ menu: NSMenu) { refreshIcon() }
 
     // A little trackpad with its three zones, drawn as a template so it follows the menu bar's light/dark look.
     static func icon() -> NSImage {
@@ -46,78 +62,147 @@ final class MenuBar: NSObject, NSMenuDelegate {
         return img
     }
 
+    // From the top: anything that needs attention, Quick Actions, the main switches, where to put the window you're
+    // using, sound, staying awake, and the rest. Finer options are in Settings.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         actions.removeAll()
+        addAlerts(menu)
 
-        if !AXIsProcessTrusted() { add(menu, "Allow Accessibility…") { openPrivacySettings("Privacy_Accessibility") } }
-        if !CGPreflightListenEventAccess() { add(menu, "Allow Input Monitoring…") { openPrivacySettings("Privacy_ListenEvent") } }
-        if !menu.items.isEmpty { menu.addItem(.separator()) }
+        let pill = SearchPill(NSRect(x: 12, y: 5, width: Self.rowWidth - 24, height: 30), keys: Self.keys("quick"))
+        pill.onClick = { [weak menu] in Self.closing(menu) { QuickActions.toggle() } }
+        menu.addItem(Self.row(height: 40, [pill]))
 
-        // Size and speed sliders. While one is dragged, a live picture of the trackpad zones appears under them
-        // (under, so the menu grows downward and the slider doesn't move away from the pointer).
-        let preview = TrackpadPreview(frame: NSRect(x: 0, y: 0, width: Self.rowWidth, height: 122))
-        let previewItem = NSMenuItem()
-        previewItem.view = preview
-        previewItem.isHidden = true
-        let showPreview = { (dragging: Bool) in if previewItem.isHidden == dragging { previewItem.isHidden = !dragging } }
-        let sizeRow = sliderRow("Size", value: Double((edgeWidth - 0.10) / 0.20),
-                                icons: ("rectangle.split.3x1", "rectangle.split.3x1.fill")) { t, done in
-            edgeWidth = 0.10 + Float(t) * 0.20; bottomHeight = edgeWidth + 0.04
-            preview.needsDisplay = true
-            showPreview(!done)
-            if done { Pref.set(edgeWidth, "zoneSize") }
-        }
-        let speedRow = sliderRow("Speed", value: Double((0.08 - stepDistance) / 0.055), icons: ("tortoise", "hare")) { t, done in
-            stepDistance = 0.08 - Float(t) * 0.055
-            preview.needsDisplay = true
-            showPreview(!done)
-            if done { Pref.set(stepDistance, "slideStep") }
-        }
-        let dim = { (on: Bool) in for row in [previewItem, sizeRow, speedRow] { row.view?.alphaValue = on ? 1 : 0.4 } }
-        dim(trackpadOn)
-        menu.addItem(toggle("Trackpad Sliders", on: trackpadOn) { on, _ in
-            trackpadOn = on; Pref.set(on, "trackpadOn"); dim(on)
-        }.item)
-        menu.addItem(sizeRow)
-        menu.addItem(speedRow)
-        menu.addItem(previewItem)
+        addTiles(menu)
         menu.addItem(.separator())
-        menu.addItem(toggle("Window Snapping", on: WindowSnap.enabled) { on, _ in
-            WindowSnap.enabled = on; SettingsModel.shared.snapOn = on
-        }.item)
-        // Resting on another window or Dock icon while dragging a file brings that app forward (like Windows).
-        let dragDelay = sliderRow("Delay", value: DragRaise.sliderValue, icons: ("tortoise", "hare")) { t, done in
-            DragRaise.setSlider(t)
-        }
-        dragDelay.view?.alphaValue = DragRaise.enabled ? 1 : 0.4
-        menu.addItem(toggle("Drag to Switch Apps", on: DragRaise.enabled) { on, _ in
-            DragRaise.enabled = on; dragDelay.view?.alphaValue = on ? 1 : 0.4
-        }.item)
-        menu.addItem(dragDelay)
-
+        addPositions(menu)
         addAppVolume(menu)
-        // Right Option + M mutes every microphone on the Mac, for every app.
-        menu.addItem(toggle("Mic Mute (Right ⌥ M)", on: MicMute.enabled) { on, _ in MicMute.enabled = on }.item)
-        menu.addItem(.separator())
-        addClipboard(menu)
         menu.addItem(.separator())
         addStayAwake(menu)
         menu.addItem(.separator())
-        if AgentGlow.shared.state != .off {
-            add(menu, "Hide Screen Glow") { AgentGlow.shared.dismiss() }
-        }
-        if let version = Updater.shared.available {
-            add(menu, "Update to \(version)…") { Updater.shared.install() }
-        }
-        let settings = add(menu, "Settings…") { SettingsWindow.show() }
-        settings.keyEquivalent = ","
+        addClipboard(menu)
+        addTrackpad(menu)
+        if AgentGlow.shared.state != .off { add(menu, "Hide Screen Glow", "light.beacon.max") { AgentGlow.shared.dismiss() } }
+        if let version = Updater.shared.available { add(menu, "Update to \(version)…", "arrow.down.circle") { Updater.shared.install() } }
         #if DEV
-        Dev.addMenuItems({ title, run in _ = self.add(menu, title, run) }, slider: { title, value, icons, changed in
+        Dev.addMenuItems({ title, run in _ = self.add(menu, title) { run() } }, slider: { title, value, icons, changed in
             menu.addItem(self.sliderRow(title, value: value, icons: icons, changed))
         })
         #endif
-        add(menu, "Quit Abel's Mac Fix") { NSApp.terminate(nil) }
+        menu.addItem(.separator())
+        add(menu, "Settings…", "gearshape") { SettingsWindow.show() }.keyEquivalent = ","
+        add(menu, "Quit Abel's Mac Fix", "power") { NSApp.terminate(nil) }.keyEquivalent = "q"
+    }
+
+    private static func keys(_ id: String) -> String {
+        Commands.all.first { $0.id == id }.flatMap { Commands.shared.shortcut($0)?.label } ?? ""
+    }
+
+    // Closes the menu, then acts once the app you were in has the keyboard back.
+    private static func closing(_ menu: NSMenu?, _ run: @escaping () -> Void) {
+        menu?.cancelTracking()
+        DispatchQueue.main.async(execute: run)
+    }
+
+    private static func row(height: CGFloat, _ views: [NSView]) -> NSMenuItem {
+        let v = NSView(frame: NSRect(x: 0, y: 0, width: rowWidth, height: height))
+        views.forEach(v.addSubview)
+        let mi = NSMenuItem()
+        mi.view = v
+        return mi
+    }
+
+    private func addAlerts(_ menu: NSMenu) {
+        func alert(_ text: String, _ action: String, _ run: @escaping () -> Void) {
+            let r = AlertRow(NSRect(x: 12, y: 3, width: Self.rowWidth - 24, height: 30), text, action)
+            r.onClick = { [weak menu] in Self.closing(menu, run) }
+            menu.addItem(Self.row(height: 36, [r]))
+        }
+        if !AXIsProcessTrusted() { alert("Accessibility is off", "Allow…") { openPrivacySettings("Privacy_Accessibility") } }
+        if !CGPreflightListenEventAccess() { alert("Input Monitoring is off", "Allow…") { openPrivacySettings("Privacy_ListenEvent") } }
+    }
+
+    // The main switches, two rows of three. The menu stays open while they're used.
+    private func addTiles(_ menu: NSMenu) {
+        let gap: CGFloat = 8, w = (Self.rowWidth - 24 - 2 * gap) / 3, h: CGFloat = 54
+        typealias T = (name: String, symbol: String, on: Bool, color: NSColor, help: String, set: (Tile) -> Void)
+        let all: [T] = [
+            ("Trackpad", "rectangle.and.hand.point.up.left.fill", trackpadOn, .controlAccentColor, "Hold ⌥ and slide along an edge of the trackpad",
+             { trackpadOn = $0.isOn; Pref.set($0.isOn, "trackpadOn") }),
+            ("Snapping", "rectangle.split.2x1.fill", WindowSnap.enabled, .controlAccentColor, "Move windows with shortcuts", { WindowSnap.enabled = $0.isOn }),
+            ("Clipboard", "doc.on.clipboard.fill", Clipboard.shared.enabled, .controlAccentColor, "Remember what you copy", { Clipboard.shared.setEnabled($0.isOn) }),
+            // The microphone itself, not its shortcut (that's in Settings): red while muted.
+            ("Mute Mic", "mic.slash.fill", MicMute.isMuted(), .systemRed, "Mute every microphone for every app", { t in
+                if !MicMute.setMuted(t.isOn) { HUD.show("This mic can't be muted", red: true) }
+                t.isOn = MicMute.isMuted()
+                self.refreshIcon()
+            }),
+            ("Drag to Switch", "hand.draw.fill", DragRaise.enabled, .controlAccentColor, "Rest a dragged file on a window to bring it forward. The Dock restarts once",
+             { DragRaise.enabled = $0.isOn }),
+            ("Smooth Scroll", "computermouse.fill", GameScroll.smooth, .controlAccentColor, "Smooth scrolling with a mouse wheel", { GameScroll.smooth = $0.isOn }),
+        ]
+        let tiles = all.enumerated().map { i, t in
+            let tile = Tile(NSRect(x: 12 + CGFloat(i % 3) * (w + gap), y: 6 + CGFloat(1 - i / 3) * (h + gap), width: w, height: h),
+                            t.name, t.symbol, on: t.on, color: t.color, help: t.help)
+            tile.onClick = { [unowned tile] in
+                tile.isOn.toggle(); t.set(tile); SettingsModel.shared.objectWillChange.send()
+            }
+            return tile
+        }
+        menu.addItem(Self.row(height: 2 * h + gap + 12, tiles))
+    }
+
+    // Where to put the window you were using. Pointing at one shows its name and shortcut.
+    static let positions = ["left", "right", "top", "bottom", "fill", "center", "restore",
+                            "topLeft", "topRight", "bottomLeft", "bottomRight", "firstThird", "centerThird", "lastThird"]
+    static let parts: [String: Snap] = [
+        "left": .left, "right": .right, "top": .top, "bottom": .bottom, "topLeft": .topLeft, "topRight": .topRight,
+        "bottomLeft": .bottomLeft, "bottomRight": .bottomRight, "firstThird": .firstThird, "centerThird": .centerThird, "lastThird": .lastThird, "fill": .full,
+    ]
+    private func addPositions(_ menu: NSMenu) {
+        let heading = HeadingRow("Move Window", width: Self.rowWidth)
+        let rest = NSWorkspace.shared.frontmostApplication?.localizedName ?? ""
+        heading.detail = rest
+        let headingItem = NSMenuItem()
+        headingItem.view = heading
+        menu.addItem(headingItem)
+
+        let gap: CGFloat = 6, w = (Self.rowWidth - 24 - 6 * gap) / 7, h: CGFloat = 28
+        let buttons = Self.positions.enumerated().compactMap { i, id -> PositionButton? in
+            guard let c = Commands.all.first(where: { $0.id == id }) else { return nil }
+            let unit = CGRect(x: 0, y: 0, width: 300, height: 300)  // rounded to whole points, then scaled to 1 x 1
+            let part = id == "center" ? CGRect(x: 0.2, y: 0.2, width: 0.6, height: 0.6) : Self.parts[id].map { snapRect($0, in: unit) }
+                .map { CGRect(x: $0.minX / 300, y: $0.minY / 300, width: $0.width / 300, height: $0.height / 300) }
+            let b = PositionButton(NSRect(x: 12 + CGFloat(i % 7) * (w + gap), y: 6 + CGFloat(1 - i / 7) * (h + gap), width: w, height: h),
+                                   label: c.title, part: part, symbol: "arrow.uturn.backward")
+            let keys = WindowSnap.enabled ? Commands.shared.shortcut(c)?.label ?? "" : ""
+            b.onHover = { [weak heading] on in heading?.detail = on ? c.title.replacingOccurrences(of: " (again to undo)", with: "") + "  " + keys : rest }
+            b.onClick = { [weak menu] in Self.closing(menu, c.run) }
+            return b
+        }
+        menu.addItem(Self.row(height: 2 * h + gap + 10, buttons))
+        add(menu, "Fit All Windows", "rectangle.grid.2x2", checked: tiled) { toggleTiling() }
+    }
+
+    // Size and speed, with a live picture of the trackpad. What each edge does is in Settings.
+    private func addTrackpad(_ menu: NSMenu) {
+        let sub = submenu(menu, "Trackpad Size and Speed", "rectangle.and.hand.point.up.left")
+        let preview = TrackpadPreview(frame: NSRect(x: 0, y: 0, width: Self.rowWidth, height: 122))
+        preview.inset = 14
+        let previewItem = NSMenuItem()
+        previewItem.view = preview
+        sub.addItem(previewItem)
+        sub.addItem(sliderRow("Size", value: Double((edgeWidth - 0.10) / 0.20), icons: ("rectangle.split.3x1", "rectangle.split.3x1.fill")) { t, done in
+            edgeWidth = 0.10 + Float(t) * 0.20; bottomHeight = edgeWidth + 0.04
+            preview.needsDisplay = true
+            if done { Pref.set(edgeWidth, "zoneSize"); SettingsModel.shared.objectWillChange.send() }
+        })
+        sub.addItem(sliderRow("Speed", value: Double((0.08 - stepDistance) / 0.055), icons: ("tortoise", "hare")) { t, done in
+            stepDistance = 0.08 - Float(t) * 0.055
+            if done { Pref.set(stepDistance, "slideStep"); SettingsModel.shared.objectWillChange.send() }
+        })
+        sub.addItem(.separator())
+        add(sub, "What Each Edge Does…") { SettingsWindow.show(.trackpad) }
     }
 
     private func addStayAwake(_ menu: NSMenu) {
@@ -165,61 +250,96 @@ final class MenuBar: NSObject, NSMenuDelegate {
         }
     }
 
+    // A volume slider for every app with sound, straight in the menu; which output each uses is in a submenu.
     private func addAppVolume(_ menu: NSMenu) {
         guard #available(macOS 14.2, *) else { return }
         let audio = AppAudio.shared
-        menu.addItem(.separator())
         audio.onSystemVolumeChange = nil
-        // The apps are listed under the switch and appear or disappear as it's flipped.
-        var appItems: [NSMenuItem] = []
-        menu.addItem(toggle("App Volume", on: audio.enabled) { on, _ in
-            audio.enabled = on
-            appItems.forEach { $0.isHidden = !on }
-        }.item)
+        guard audio.enabled else { return }  // switched on and off in Settings
         let apps = audio.apps()
-        let devices = audio.outputDevices()
+        guard !apps.isEmpty else { return }
+        menu.addItem(.separator())
+        let heading = NSMenuItem()
+        heading.view = HeadingRow("App Volume", width: Self.rowWidth)
+        menu.addItem(heading)
         let onlyOnePlaying = apps.filter(\.playing).count == 1
         for app in apps {
-            let sub = submenu(menu, app.name)
-            appItems.append(menu.items.last!)
-            menu.items.last?.isHidden = !audio.enabled
-            if let icon = app.icon?.copy() as? NSImage {
-                icon.size = NSSize(width: 16, height: 16)
-                menu.items.last?.image = icon
-            }
             if onlyOnePlaying && app.playing {
                 // the only app making sound: its slider is the Mac's own volume slider
-                let row = sliderRow(nil, value: Double(audio.systemVolume), icons: ("speaker.fill", "speaker.wave.3.fill")) { v, _ in
-                    audio.setSystemVolume(Float(v))
-                }
+                let (item, slider) = volumeRow(app, Double(audio.systemVolume)) { v, _ in audio.setSystemVolume(Float(v)) }
                 // follow the volume keys, Control Center and the trackpad while the menu is open
-                let slider = row.view?.subviews.compactMap { $0 as? DrawnSlider }.first
                 audio.onSystemVolumeChange = { [weak slider] v in
                     if let slider, !slider.dragging { slider.value = Double(v) }
                 }
-                sub.addItem(row)
+                menu.addItem(item)
             } else {
-                sub.addItem(sliderRow(nil, value: Double(audio.volume(app.key)), icons: ("speaker.fill", "speaker.wave.3.fill")) { v, done in
+                menu.addItem(volumeRow(app, Double(audio.volume(app.key))) { v, done in
                     if done { audio.setVolume(Float(v), for: app.key) } else { audio.previewVolume(Float(v), for: app.key) }
-                })
+                }.0)
             }
-            sub.addItem(.separator())
+        }
+        let devices = audio.outputDevices()
+        guard devices.count > 1 || apps.contains(where: { audio.device($0.key) != nil }) else { return }
+        let outputs = submenu(menu, "Sound Output for Each App", "hifispeaker")
+        for app in apps {
+            let sub = submenu(outputs, app.name)
+            outputs.items.last?.image = Self.small(app.icon)
             let current = audio.device(app.key)
             add(sub, "System Default", checked: current == nil) { audio.setDevice(nil, for: app.key) }
             for d in devices { add(sub, d.name, checked: current == d.uid) { audio.setDevice(d.uid, for: app.key) } }
         }
     }
 
+    private static func small(_ icon: NSImage?) -> NSImage? {
+        let i = icon?.copy() as? NSImage
+        i?.size = NSSize(width: 16, height: 16)
+        return i
+    }
+
+    // [icon] Name ━━━━●━━━━ 80%
+    func volumeRow(_ app: AudioApp, _ value: Double, _ changed: @escaping (Double, Bool) -> Void) -> (NSMenuItem, DrawnSlider) {
+        let (w, h) = (Self.rowWidth, Self.rowHeight)
+        let icon = NSImageView(frame: NSRect(x: 14, y: (h - 18) / 2, width: 18, height: 18))
+        icon.image = app.icon ?? NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil)
+        let name = NSTextField(labelWithString: app.name)
+        name.font = .menuFont(ofSize: 0); name.lineBreakMode = .byTruncatingTail
+        name.sizeToFit()
+        name.frame = NSRect(x: 38, y: ((h - name.frame.height) / 2).rounded(), width: 92, height: name.frame.height)
+        let percent = NSTextField(labelWithString: "")
+        percent.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular); percent.textColor = .secondaryLabelColor; percent.alignment = .right
+        percent.frame = NSRect(x: w - 14 - 38, y: (h - 14) / 2, width: 38, height: 14)
+        let slider = DrawnSlider(frame: NSRect(x: 134, y: (h - 20) / 2, width: w - 14 - 38 - 4 - 134, height: 20))
+        slider.onValue = { [weak percent] v in percent?.stringValue = "\(Int((v * 100).rounded()))%" }
+        slider.value = min(max(value, 0), 1)
+        slider.onChange = changed
+        slider.setAccessibilityLabel("Volume of \(app.name)")
+        return (Self.row(height: h, [icon, name, slider, percent]), slider)
+    }
+
+    // The latest copies: choosing one pastes it, like in the history window.
     private func addClipboard(_ menu: NSMenu) {
         let clip = Clipboard.shared
-        menu.addItem(toggle("Clipboard History", on: clip.enabled) { on, _ in clip.setEnabled(on) }.item)
-        let show = add(menu, "Show Clipboard History…") { ClipboardWindow.show() }
-        show.keyEquivalent = "c"
-        show.keyEquivalentModifierMask = [.command, .option]
+        guard clip.enabled else { return }
+        let sub = submenu(menu, "Clipboard", "doc.on.clipboard")
+        let recent = Clipboard.matches("", clip.items).prefix(8)
+        for item in recent {
+            let mi = add(sub, item.text.map(Clipboard.preview) ?? item.file?.lastPathComponent ?? "Image", item.pinned ? "pin.fill" : nil) { ClipboardWindow.pick(item) }
+            if item.isImage, let t = item.thumb?.copy() as? NSImage, t.size.height > 0 {
+                let k = min(1, 40 / t.size.width, 24 / t.size.height)
+                t.size = NSSize(width: t.size.width * k, height: t.size.height * k)
+                mi.image = t
+            }
+        }
+        if recent.isEmpty { add(sub, "Nothing copied yet") }
+        sub.addItem(.separator())
+        let keys = Self.keys("clipboard")
+        add(sub, "Show All and Search…" + (keys.isEmpty ? "" : "   \(keys)")) { ClipboardWindow.show() }
+        add(sub, "Remove Formatting From the Clipboard") { clip.makePlain() }
+        if clip.items.contains(where: { !$0.pinned }) { add(sub, "Clear") { clip.clear() } }
     }
 
     @discardableResult
-    private func add(_ menu: NSMenu, _ title: String, checked: Bool = false, _ run: (() -> Void)? = nil) -> NSMenuItem {
+    private func add(_ menu: NSMenu, _ title: String, _ symbol: String? = nil, checked: Bool = false, _ run: (() -> Void)? = nil) -> NSMenuItem {
         let mi = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         if let run {
             let a = Action { _ in run() }
@@ -227,14 +347,16 @@ final class MenuBar: NSObject, NSMenuDelegate {
             mi.target = a
             mi.action = #selector(Action.fire(_:))
         }
+        mi.image = symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
         mi.state = checked ? .on : .off
         mi.isEnabled = run != nil
         menu.addItem(mi)
         return mi
     }
 
-    private func submenu(_ menu: NSMenu, _ title: String) -> NSMenu {
+    private func submenu(_ menu: NSMenu, _ title: String, _ symbol: String? = nil) -> NSMenu {
         let mi = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        mi.image = symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
         let sub = NSMenu()
         sub.autoenablesItems = false
         mi.submenu = sub
@@ -242,7 +364,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
         return sub
     }
 
-    static let rowWidth: CGFloat = 300, rowHeight: CGFloat = 34, inset: CGFloat = 26  // inset lines up with menu text
+    static let rowWidth: CGFloat = 320, rowHeight: CGFloat = 32, inset: CGFloat = 14
 
     // A row with the title on the left and an on/off switch on the right. The menu stays open when it's flipped.
     private func toggle(_ title: String, on: Bool,
@@ -364,7 +486,8 @@ final class ButtonRow: NSView {
 
 // A slider drawn by hand, for the same reason as the switch.
 final class DrawnSlider: NSView {
-    var value = 0.5 { didSet { needsDisplay = true; setAccessibilityValue(Int((value * 100).rounded())) } }
+    var value = 0.5 { didSet { needsDisplay = true; setAccessibilityValue(Int((value * 100).rounded())); onValue?(value) } }
+    var onValue: ((Double) -> Void)?  // every change, also from outside
     var onChange: ((Double, Bool) -> Void)?
     private(set) var dragging = false
     private let knob: CGFloat = 18
@@ -403,12 +526,12 @@ final class DrawnSlider: NSView {
     override func accessibilityPerformDecrement() -> Bool { value = max(value - 0.1, 0); onChange?(value, true); return true }
 }
 
-// A small trackpad with its zones drawn to scale: brightness left, volume right, keyboard light bottom middle,
-// skipping in videos and music top middle.
+// A small trackpad with its zones drawn to scale, each with the colour and symbol of what it does.
 final class TrackpadPreview: NSView {
+    var inset = MenuBar.inset  // 14 centres it
     override func draw(_ dirtyRect: NSRect) {
         let ph = bounds.height - 16, pw = (ph * 1.6).rounded()
-        let pad = NSRect(x: (MenuBar.inset + (bounds.width - 14 - MenuBar.inset - pw) / 2).rounded(), y: 8, width: pw, height: ph)
+        let pad = NSRect(x: (inset + (bounds.width - 14 - inset - pw) / 2).rounded(), y: 8, width: pw, height: ph)
         let shape = NSBezierPath(roundedRect: pad, xRadius: 10, yRadius: 10)
         NSColor.secondaryLabelColor.withAlphaComponent(0.12).setFill()
         shape.fill()
@@ -420,16 +543,11 @@ final class TrackpadPreview: NSView {
         let right = NSRect(x: pad.maxX - ew, y: pad.minY, width: ew, height: pad.height)
         let bottom = NSRect(x: pad.minX + ew, y: pad.minY, width: pad.width - 2 * ew, height: bh)
         let top = NSRect(x: pad.minX + ew, y: pad.maxY - bh, width: pad.width - 2 * ew, height: bh)
-        // brightness orange, volume blue, keyboard light purple, skipping in videos and music green
-        for (z, color) in [(left, NSColor.systemOrange), (right, .systemBlue), (bottom, .systemPurple), (top, .systemGreen)] {
-            color.withAlphaComponent(0.6).setFill()
-            z.insetBy(dx: 1, dy: 1).fill()
+        for (r, action, up) in [(left, edges.left, 0.0), (right, edges.right, 0), (bottom, edges.bottom, 3), (top, edges.top, -3)] {
+            action.color.withAlphaComponent(action == .off ? 0.15 : 0.6).setFill()
+            r.insetBy(dx: 1, dy: 1).fill()
+            if let symbol = action.symbol { icon(symbol, in: r.offsetBy(dx: 0, dy: up)) }
         }
-
-        icon("sun.max.fill", in: left)
-        icon("speaker.wave.2.fill", in: right)
-        icon("light.max", in: bottom.offsetBy(dx: 0, dy: 3))
-        icon("forward.fill", in: top.offsetBy(dx: 0, dy: -3))
         NSGraphicsContext.restoreGraphicsState()
         NSColor.secondaryLabelColor.withAlphaComponent(0.35).setStroke()
         shape.stroke()

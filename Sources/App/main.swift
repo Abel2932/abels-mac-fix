@@ -7,6 +7,7 @@
 // the same media-key events the F-keys send, so the normal on-screen HUD appears.
 import AppKit
 import AudioToolbox
+import Carbon.HIToolbox
 import ServiceManagement
 
 // ---- tuning, changeable from the menu bar (normalized trackpad coords: 0..1, y = 0 is the bottom edge) ----
@@ -24,7 +25,7 @@ let ILLUMINATION_UP: Int32 = 21, ILLUMINATION_DOWN: Int32 = 22
 // Not media keys: skipping is sent to the playing app through MediaRemote (see Media.swift).
 let SEEK_FORWARD: Int32 = 1001, SEEK_BACK: Int32 = 1002
 
-enum Zone { case left, right, bottom, top, none }
+enum Zone: String, CaseIterable { case left, right, bottom, top, none }
 
 func zoneAt(x: Float, y: Float) -> Zone {
     if x < edgeWidth { return .left }
@@ -52,19 +53,17 @@ struct Tracker {
         return keys
     }
 
-    var upKey: Int32 {
-        switch zone { case .left: BRIGHTNESS_UP; case .right: SOUND_UP; case .bottom: ILLUMINATION_UP; case .top: SEEK_FORWARD; case .none: -1 }
-    }
-    var downKey: Int32 {
-        switch zone { case .left: BRIGHTNESS_DOWN; case .right: SOUND_DOWN; case .bottom: ILLUMINATION_DOWN; case .top: SEEK_BACK; case .none: -1 }
-    }
+    var upKey: Int32 { edges[zone].keys.up }
+    var downKey: Int32 { edges[zone].keys.down }
 }
 
-func pressMediaKey(_ key: Int32) {
+// `fine` makes brightness, volume and keyboard light move a quarter step, like Option + Shift + the F-key does.
+func pressMediaKey(_ key: Int32, fine: Bool = false) {
     guard key >= 0 else { return }
     if key == SEEK_FORWARD || key == SEEK_BACK { Media.skip(forward: key == SEEK_FORWARD); return }
+    let extra = fine ? NSEvent.ModifierFlags([.option, .shift]).rawValue : 0
     for down in [true, false] {
-        let flags = NSEvent.ModifierFlags(rawValue: down ? 0xa00 : 0xb00)
+        let flags = NSEvent.ModifierFlags(rawValue: (down ? 0xa00 : 0xb00) | extra)
         let data1 = Int((key << 16) | (down ? 0xa00 : 0xb00))
         NSEvent.otherEvent(with: .systemDefined, location: .zero, modifierFlags: flags,
                            timestamp: 0, windowNumber: 0, context: nil,
@@ -89,13 +88,6 @@ func gridLayout(count: Int, area: CGRect) -> [CGRect] {
     return (0..<count).map { i in
         CGRect(x: area.minX + CGFloat(i % cols) * w, y: area.minY + CGFloat(i / cols) * h, width: w, height: h)
     }
-}
-
-// Usable screen area (below the menu bar, above the Dock) in Accessibility coordinates.
-func tileArea() -> CGRect {
-    let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
-    let vf = NSScreen.main?.visibleFrame ?? .zero
-    return CGRect(x: vf.minX, y: primaryHeight - vf.maxY, width: vf.width, height: vf.height)
 }
 
 // Standard windows of regular apps that are not minimized.
@@ -154,8 +146,14 @@ func focusedWindow() -> AXUIElement? {
     return true
 }
 
+var tileScreen: NSScreen?  // the screen the tiles are on, so clicking around on another one doesn't move them
+
 func applyTiles() {
-    for (s, cell) in zip(savedFrames, gridLayout(count: savedFrames.count, area: tileArea())) { setFrame(s.window, cell) }
+    guard let screen = tileScreen else { return }
+    let area = WindowSnap.area(screen)
+    for (s, cell) in zip(savedFrames, gridLayout(count: savedFrames.count, area: area)) {
+        setFrame(s.window, gapped(cell, in: area, gap: WindowSnap.gap))
+    }
 }
 
 var focusTimer: Timer?
@@ -175,7 +173,12 @@ func toggleTiling() {
         for s in savedFrames { setFrame(s.window, s.frame) }
         savedFrames = []; tiled = false
     } else {
+        guard AXIsProcessTrusted() else { HUD.show("Allow Accessibility first", red: true); return }
+        // Only the screen you're working on; windows on other screens stay where they are.
+        tileScreen = focusedWindow().flatMap(frameOf).flatMap(WindowSnap.screen(of:)) ?? NSScreen.main
         savedFrames = movableWindows().compactMap { w in frameOf(w).map { (window: w, frame: $0) } }
+            .filter { WindowSnap.screen(of: $0.frame) == tileScreen }
+        guard !savedFrames.isEmpty else { HUD.show("No windows to fit"); return }
         focusedLast()
         applyTiles()
         tiled = true
@@ -185,17 +188,23 @@ func toggleTiling() {
 
 var rightShiftHeld = false
 var keyTap: CFMachPort?
+// Whether Right Shift is down, from the event itself (IOKit's NX_DEVICERSHIFTKEYMASK), so a missed press or
+// release can't leave it the wrong way round.
+func rightShiftDown(_ flags: CGEventFlags) -> Bool { flags.rawValue & 0x4 != 0 }
 let keyCallback: CGEventTapCallBack = { _, type, event, _ in
-    if type == .tapDisabledByTimeout { CGEvent.tapEnable(tap: keyTap!, enable: true); return nil }
-    // Right Shift is keycode 60. Each flagsChanged event is either its press or its release.
+    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+        if let t = keyTap { CGEvent.tapEnable(tap: t, enable: true) }
+        return nil
+    }
     if type == .flagsChanged, event.getIntegerValueField(.keyboardEventKeycode) == 60 {
-        rightShiftHeld.toggle()
-        if rightShiftHeld, tilingOn, event.flags.contains(.maskAlternate) { DispatchQueue.main.async { toggleTiling() } }
+        let was = rightShiftHeld
+        rightShiftHeld = rightShiftDown(event.flags)
+        if rightShiftHeld, !was, tilingOn, event.flags.contains(.maskAlternate) { DispatchQueue.main.async { toggleTiling() } }
     }
     return Unmanaged.passUnretained(event)
 }
 
-// ---- self-check: `trackpad-zones --test` (abels-mac-fix in the app) ----
+// ---- self-check: `abels-mac-fix --test` (abels-mac-fix in the app) ----
 if CommandLine.arguments.contains("--test") {
     assert(zoneAt(x: 0.05, y: 0.5) == .left)
     // One-handed tiling: only the right Option key alone, with an arrow
@@ -311,6 +320,56 @@ if CommandLine.arguments.contains("--test") {
     assert(snapRect(.right, in: snapArea) == CGRect(x: 160, y: 20, width: 150, height: 200))
     assert(moveRect(CGRect(x: 10, y: 20, width: 150, height: 100), from: snapArea,
                     to: CGRect(x: 1000, y: 0, width: 600, height: 400)) == CGRect(x: 1000, y: 0, width: 300, height: 200))
+    // Every position stays on the screen; thirds and quarters meet exactly; a side pressed again cycles its size.
+    let odd = CGRect(x: 0, y: 25, width: 1511, height: 917)
+    for snap in Snap.allCases { assert(odd.contains(snapRect(snap, in: odd))) }
+    assert(snapRect(.firstThird, in: odd).maxX == snapRect(.centerThird, in: odd).minX && snapRect(.centerThird, in: odd).maxX == snapRect(.lastThird, in: odd).minX)
+    assert(snapRect(.topLeft, in: odd).maxY == snapRect(.bottomLeft, in: odd).minY && snapRect(.topLeft, in: odd).maxX == snapRect(.topRight, in: odd).minX)
+    assert(snapRect(.left, in: odd, share: 1.0 / 3) == snapRect(.firstThird, in: odd))
+    assert(WindowSnap.nextShare(0.5) == 1.0 / 3 && WindowSnap.nextShare(1.0 / 3) == 2.0 / 3 && WindowSnap.nextShare(2.0 / 3) == 0.5)
+    // Gaps: the full gap at the screen's edge, the same distance between two windows, and still seen as a half.
+    let gl = gapped(snapRect(.left, in: odd), in: odd, gap: 12), gr = gapped(snapRect(.right, in: odd), in: odd, gap: 12)
+    assert(gl.minX == 12 && gl.minY == 37 && gr.minX - gl.maxX == 12 && gr.maxX == odd.maxX - 12)
+    assert(WindowSnap.fills(gl, snapRect(.left, in: odd)) && gapped(gl, in: odd, gap: 0) == gl)
+    // Right Shift is read from the event, not counted.
+    assert(rightShiftDown(CGEventFlags(rawValue: 0x20004)) && !rightShiftDown(CGEventFlags(rawValue: 0x20002)))
+    // Trackpad edges can each do something else, or nothing.
+    edges.left = .volume; edges.top = .off
+    t.begin(x: 0.05, y: 0.2); assert(t.move(x: 0.05, y: 0.31) == [SOUND_UP, SOUND_UP])
+    t.begin(x: 0.5, y: 0.9); assert(t.move(x: 0.61, y: 0.9).allSatisfy { $0 == -1 })
+    edges = Edges()
+    // Shortcuts: labels, what's safe to take from every app, no two alike, and a removed one stays removed.
+    assert(Shortcut(123, controlKey | optionKey).label == "⌃⌥←" && Shortcut(8, cmdKey | optionKey).label == "⌥⌘C")
+    assert(!Shortcut(8, cmdKey).isSafe && !Shortcut(9, optionKey).isSafe && !Shortcut(9, optionKey | shiftKey).isSafe)
+    assert(Shortcut(8, cmdKey | shiftKey).isSafe && Shortcut(96, 0).isSafe)
+    let presets = Commands.all.compactMap(\.preset)
+    assert(presets.allSatisfy(\.isSafe) && Set(presets.map(\.stored)).count == presets.count && Set(Commands.all.map(\.id)).count == Commands.all.count)
+    let first = Commands.all[0]
+    assert(Commands.resolve(first, [:]) == first.preset && Commands.resolve(first, [first.id: [Int]()]) == nil)
+    assert(Commands.resolve(first, [first.id: [1, 2]]) == Shortcut(1, 2))
+    for c in Commands.all { if NSImage(systemSymbolName: c.symbol, accessibilityDescription: nil) == nil { print("missing symbol \(c.symbol)"); exit(1) } }
+    // Quick Actions search.
+    assert(QuickActions.matches("left h").first?.id == "left" && QuickActions.matches("lh").first?.id == "left")
+    assert(QuickActions.matches("mic").first?.id == "mic" && QuickActions.matches("zzzz").isEmpty)
+    assert(QuickActions.matches("", recent: ["mic"]).first?.id == "mic" && QuickActions.matches("").count == Commands.all.count - 1)
+    // Clipboard pins: kept past the limit, kept when copied again, and moved to the front.
+    var pinned = ClipItem(text: "keep"); pinned.pinned = true
+    let full = (0..<Clipboard.limit + 5).reduce([pinned]) { Clipboard.adding(ClipItem(text: "\($1)"), to: $0) }
+    assert(full.count == Clipboard.limit + 1 && full.contains { $0.text == "keep" })
+    assert(Clipboard.adding(ClipItem(text: "keep"), to: full).first?.pinned == true)
+    assert(Clipboard.matches("nope", full).isEmpty && Clipboard.matches("KÉEP", full).map(\.text) == ["keep"])
+    assert(Clipboard.matches("", full).first?.text == "keep")
+    assert(ClipItem(text: "#ff8800").color != nil && ClipItem(text: "#ff88").color == nil && ClipItem(text: "hello").color == nil)
+    // Pinned texts are saved for next time, readable only by this user, and the file goes when nothing is pinned.
+    Clipboard.pinsFile = FileManager.default.temporaryDirectory.appendingPathComponent("abels-mac-fix-test-\(getpid())/pins.json")
+    let clips = Clipboard()
+    clips.setItems(["a", "b"].map { ClipItem(text: $0) })
+    clips.togglePin(clips.items[1])
+    assert(Clipboard.loadPins().map(\.text) == ["b"] && Clipboard.loadPins()[0].pinned)
+    assert((try? FileManager.default.attributesOfItem(atPath: Clipboard.pinsFile.path)[.posixPermissions] as? Int) == 0o600)
+    clips.clear(); assert(clips.items.map(\.text) == ["b"])
+    clips.remove(clips.items[0]); assert(!FileManager.default.fileExists(atPath: Clipboard.pinsFile.path))
+    try? FileManager.default.removeItem(at: Clipboard.pinsFile.deletingLastPathComponent())
     // Updates: only "v<number>.<number>.<number>" tags count, newer means a higher number, and a zip whose
     // signature doesn't check out is refused.
     assert(Updater.version(fromTag: "v1.2.10") == "1.2.10")
@@ -375,7 +434,7 @@ if Bundle.main.bundleURL.pathExtension == "app" {
     let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
         .filter { $0.processIdentifier != getpid() }
     if !others.isEmpty { print("Abel's Mac Fix is already running"); exit(0) }
-    do { try SMAppService.mainApp.register() } catch { print("Could not add to Login Items: \(error)") }
+    LoginItem.firstRun()
 }
 setvbuf(stdout, nil, _IOLBF, 0)  // print lines immediately, even when not in a terminal
 // Runs for every trackpad frame while a finger is down, so the cheap checks come first.
@@ -386,7 +445,10 @@ let callback: ContactCallback = { _, touches, count, _, _ in
     let y = t.load(fromByteOffset: yOffset, as: Float.self)
     if !tracking { tracker.begin(x: x, y: y); tracking = true; return 0 }
     let keys = tracker.move(x: x, y: y)
-    if !keys.isEmpty { DispatchQueue.main.async { keys.forEach(pressMediaKey) } }
+    if !keys.isEmpty {
+        let fine = CGEventSource.flagsState(.combinedSessionState).contains(.maskShift)
+        DispatchQueue.main.async { keys.forEach { pressMediaKey($0, fine: fine) } }
+    }
     return 0
 }
 
@@ -408,7 +470,6 @@ func startTrackpadAndKeys() {
     GameScroll.start()
     MouseButtons.start()
     DockClick.start()
-    WindowSnap.apply()
     OneHandTiling.apply()
     DragRaise.apply()
     MicMute.apply()
@@ -434,6 +495,7 @@ bottomHeight = edgeWidth + 0.04
 stepDistance = Pref.float("slideStep", default: stepDistance)
 trackpadOn = Pref.bool("trackpadOn", default: true)
 tilingOn = Pref.bool("tilingOn", default: true)
+edges = Edges.saved()
 bigSpotFollows = Pref.bool("bigSpotFollows", default: true)
 
 let trusted = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
@@ -441,9 +503,15 @@ if !trusted { print("Accessibility permission missing: allow it in System Settin
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)  // menu-bar icon only, no Dock icon
+// Opening the app while it's already running shows Settings, for when the menu-bar icon is hard to find.
+final class Reopen: NSObject, NSApplicationDelegate {
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { SettingsWindow.show(); return false }
+}
+let reopen = Reopen()
+app.delegate = reopen
 MenuBar.shared.install()
 Clipboard.shared.start()
-ClipboardWindow.registerShortcut()
+Commands.shared.apply()
 StayAwake.start()
 AutoAwake.shared.start()
 AgentGlow.shared.start()
@@ -462,4 +530,5 @@ if trusted {
         if AXIsProcessTrusted() { t.invalidate(); startTrackpadAndKeys() }
     }
 }
+SetupWindow.showIfNeeded()
 app.run()
