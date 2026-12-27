@@ -8,7 +8,6 @@ enum Snap: CaseIterable {
     case left, right, top, bottom, topLeft, topRight, bottomLeft, bottomRight, firstThird, centerThird, lastThird, full
     case prevScreen, nextScreen
 
-    var isHalf: Bool { opposite != nil }
     var opposite: Snap? {
         switch self {
         case .left: .right
@@ -116,15 +115,29 @@ enum WindowSnap {
         return (w, frame, here)
     }
 
+    // For every kind of undo: where the window was, unless the screen it was on has been unplugged since.
+    static func putBack(_ w: AXUIElement, _ frame: CGRect) {
+        guard let main = NSScreen.screens.first else { return }
+        let screens = NSScreen.screens.map { CGRect(x: $0.frame.minX, y: main.frame.height - $0.frame.maxY, width: $0.frame.width, height: $0.frame.height) }
+        setFrame(w, reachable(frame, on: screens, else: area(main)))
+    }
+    // The frame itself if enough of its title bar to grab is on a screen, otherwise the middle of `main`.
+    static func reachable(_ r: CGRect, on screens: [CGRect], else main: CGRect) -> CGRect {
+        let bar = CGRect(x: r.minX, y: r.minY, width: r.width, height: 28)
+        if screens.contains(where: { let i = $0.intersection(bar); return i.width >= min(80, r.width) && i.height >= 10 }) { return r }
+        let w = min(r.width, main.width), h = min(r.height, main.height)
+        return CGRect(x: (main.midX - w / 2).rounded(), y: (main.midY - h / 2).rounded(), width: w, height: h)
+    }
+
     // Puts the window back where it was before snapping.
     static func restore() {
         guard let (w, frame, _) = current() else { return }
         guard let i = moved.firstIndex(where: { CFEqual($0.window, w) }), near(moved[i].placed, frame) else { HUD.show("Nothing to put back"); return }
-        setFrame(w, moved.remove(at: i).original)
+        putBack(w, moved.remove(at: i).original)
         // The window that was moved along with it goes back too, if it's still where it was put.
         guard let l = last, CFEqual(l.window, w), let other = l.other, let now = frameOf(other),
               let j = moved.firstIndex(where: { CFEqual($0.window, other) }), near(moved[j].placed, now) else { return }
-        setFrame(other, moved.remove(at: j).original)
+        putBack(other, moved.remove(at: j).original)
         last = nil
     }
 
@@ -143,7 +156,7 @@ enum WindowSnap {
         guard fills(frame, a) else { place(w, from: frame, to: gapped(a, in: a, gap: gap)); return }
         let i = moved.firstIndex { CFEqual($0.window, w) }
         let original = i.map { moved.remove(at: $0).original }
-        setFrame(w, original.flatMap { fills($0, a) ? nil : $0 } ?? centred(in: a))
+        putBack(w, original.flatMap { fills($0, a) ? nil : $0 } ?? centred(in: a))
     }
 
     // A window two-thirds the size of `a`, in its middle.

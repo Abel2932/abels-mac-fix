@@ -42,6 +42,7 @@ final class Clipboard: ObservableObject {
     static let maxImageBytes = 10_000_000, maxImagePixels = 40_000_000  // skip anything bigger (huge scans, raw photos)
     @Published private(set) var items: [ClipItem] = []
     private(set) var enabled = Pref.bool("clipboardOn", default: true)
+    private var timer: Timer?
     private var lastChange = NSPasteboard.general.changeCount
 
     // Password managers and similar apps mark secrets with these (see nspasteboard.org); never record them.
@@ -52,9 +53,18 @@ final class Clipboard: ObservableObject {
 
     func start() {
         items = Self.loadPins()
-        let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.check() }
-        timer.tolerance = 0.2
-        RunLoop.main.add(timer, forMode: .common)
+        watch()
+    }
+
+    // Looks for new copies twice a second (macOS doesn't announce them), and not at all while the history is off.
+    private func watch() {
+        timer?.invalidate(); timer = nil
+        guard enabled else { return }
+        lastChange = NSPasteboard.general.changeCount  // what was copied while it was off isn't recorded
+        let t = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.check() }
+        t.tolerance = 0.2
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
     }
 
     private func check() {
@@ -62,7 +72,7 @@ final class Clipboard: ObservableObject {
         guard pb.changeCount != lastChange else { return }
         lastChange = pb.changeCount
         let types = pb.types ?? []
-        guard enabled, !types.contains(where: Self.secretTypes.contains) else { return }
+        guard !types.contains(where: Self.secretTypes.contains) else { return }
         let app = NSWorkspace.shared.frontmostApplication?.localizedName
         func add(_ item: ClipItem) { var i = item; i.app = app; items = Self.adding(i, to: items) }
         if let file = Self.imageFile(pb), let item = Self.image(from: file) {
@@ -92,9 +102,7 @@ final class Clipboard: ObservableObject {
               let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
               let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int,
               w > 0, h > 0, w <= maxImagePixels / h,
-              let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true,
-                  kCGImageSourceThumbnailMaxPixelSize: 160, kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary)
-        else { return nil }
+              let cg = thumbnail(src, pixels: 160) else { return nil }
         return ClipItem(png: nil, thumb: NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height)), file: file)
     }
 
@@ -105,26 +113,22 @@ final class Clipboard: ObservableObject {
         return nil
     }
 
-    static func image(data: Data?, isPNG: Bool, file: URL? = nil) -> ClipItem? {
+    static func image(data: Data, isPNG: Bool) -> ClipItem? {
         // Read the size from the file header first, so a small file that unpacks into a giant picture is never opened.
-        guard let data, data.count <= maxImageBytes, let src = CGImageSourceCreateWithData(data as CFData, nil),
+        guard data.count <= maxImageBytes, let src = CGImageSourceCreateWithData(data as CFData, nil),
               let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
               let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int,
               w > 0, h > 0, w <= maxImagePixels / h,
-              let rep = NSBitmapImageRep(data: data), rep.pixelsWide > 0, rep.pixelsHigh > 0 else { return nil }
-        let png = isPNG ? data : rep.representation(using: .png, properties: [:])
-        guard let png, png.count <= maxImageBytes else { return nil }
-        return ClipItem(png: png, thumb: thumbnail(rep), file: file)
+              let cg = thumbnail(src, pixels: 320),  // 160 points, sharp on a Retina screen
+              let png = isPNG ? data : NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:]),
+              png.count <= maxImageBytes else { return nil }
+        let k = CGFloat(min(160, max(w, h))) / CGFloat(max(cg.width, cg.height))
+        return ClipItem(png: png, thumb: NSImage(cgImage: cg, size: NSSize(width: max(1, CGFloat(cg.width) * k), height: max(1, CGFloat(cg.height) * k))))
     }
 
-    private static func thumbnail(_ rep: NSBitmapImageRep) -> NSImage? {
-        let scale = min(1, 160 / CGFloat(max(rep.pixelsWide, rep.pixelsHigh)))
-        let size = NSSize(width: max(1, CGFloat(rep.pixelsWide) * scale), height: max(1, CGFloat(rep.pixelsHigh) * scale))
-        let img = NSImage(size: size)
-        img.lockFocus()
-        rep.draw(in: NSRect(origin: .zero, size: size))
-        img.unlockFocus()
-        return img
+    private static func thumbnail(_ src: CGImageSource, pixels: Int) -> CGImage? {
+        CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: pixels, kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary)
     }
 
     // Newest first, no duplicates, at most `limit` entries and `imageLimit` images. Pinned ones don't count and
@@ -224,6 +228,7 @@ final class Clipboard: ObservableObject {
     func setEnabled(_ on: Bool) {
         enabled = on
         Pref.set(on, "clipboardOn")
+        watch()
         if !on { clear() }
     }
 }

@@ -98,10 +98,6 @@ enum DragRaise {
 
     private struct Target { let key: String; let raise: () -> Void }
 
-    private static func attr(_ e: AXUIElement, _ name: String) -> CFTypeRef? {
-        var v: CFTypeRef?
-        return AXUIElementCopyAttributeValue(e, name as CFString, &v) == .success ? v : nil
-    }
     private static func front(_ pid: pid_t) {
         AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
         NSRunningApplication(processIdentifier: pid)?.activate(options: [])
@@ -115,8 +111,8 @@ enum DragRaise {
             if AXUIElementCopyElementAtPosition(app, Float(p.x), Float(p.y), &hit) == .success, let item = hit {
                 // Dragging an app onto the Dock adds it there, so leave the Dock alone; nothing behind it either.
                 if draggingApp { return nil }
-                guard attr(item, kAXSubroleAttribute as String) as? String == "AXApplicationDockItem",
-                      let url = attr(item, kAXURLAttribute as String) as? URL else { return nil }
+                guard axValue(item, kAXSubroleAttribute) as? String == "AXApplicationDockItem",
+                      let url = axValue(item, kAXURLAttribute) as? URL else { return nil }
                 guard let running = NSWorkspace.shared.runningApplications.first(where: {
                     $0.bundleURL?.standardizedFileURL.path == url.standardizedFileURL.path }), !running.isActive else { return nil }
                 let pid = running.processIdentifier
@@ -138,12 +134,8 @@ enum DragRaise {
             return Target(key: "window \(id)") {
                 let app = AXUIElementCreateApplication(pid)
                 AXUIElementSetMessagingTimeout(app, 0.3)
-                for win in (attr(app, kAXWindowsAttribute as String) as? [AXUIElement]) ?? [] {
-                    guard let pv = attr(win, kAXPositionAttribute as String), let sv = attr(win, kAXSizeAttribute as String),
-                          CFGetTypeID(pv) == AXValueGetTypeID(), CFGetTypeID(sv) == AXValueGetTypeID() else { continue }
-                    var o = CGPoint.zero, s = CGSize.zero
-                    AXValueGetValue(pv as! AXValue, .cgPoint, &o); AXValueGetValue(sv as! AXValue, .cgSize, &s)
-                    if abs(o.x - b.minX) < 2, abs(o.y - b.minY) < 2, abs(s.width - b.width) < 2, abs(s.height - b.height) < 2 {
+                for win in (axValue(app, kAXWindowsAttribute) as? [AXUIElement]) ?? [] {
+                    if let f = frameOf(win), WindowSnap.near(f, b) {
                         AXUIElementSetAttributeValue(win, kAXMainAttribute as CFString, kCFBooleanTrue)
                         AXUIElementPerformAction(win, kAXRaiseAction as CFString)
                         break

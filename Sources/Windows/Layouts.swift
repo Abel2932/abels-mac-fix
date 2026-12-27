@@ -135,7 +135,7 @@ final class Layouts: ObservableObject {
         if tiled { savedFrames = []; tiled = false; updateFocusTimer() }  // these places replace the grid
         if let l = last, l.id == id, let f = focusedWindow(), l.windows.contains(where: { CFEqual($0.window, f) }),
            l.windows.allSatisfy({ w in !Self.flag(w.window, kAXMinimizedAttribute) && frameOf(w.window).map { WindowSnap.near($0, w.placed) } ?? false }) {
-            l.windows.forEach { setFrame($0.window, $0.before) }
+            l.windows.forEach { WindowSnap.putBack($0.window, $0.before) }
             last = nil
             HUD.show("Windows put back"); return
         }

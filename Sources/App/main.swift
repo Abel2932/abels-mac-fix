@@ -170,7 +170,7 @@ func updateFocusTimer() {
 
 func toggleTiling() {
     if tiled {
-        for s in savedFrames { setFrame(s.window, s.frame) }
+        for s in savedFrames { WindowSnap.putBack(s.window, s.frame) }
         savedFrames = []; tiled = false
     } else {
         guard AXIsProcessTrusted() else { HUD.show("Allow Accessibility first", red: true); return }
@@ -343,6 +343,14 @@ if CommandLine.arguments.contains("--test") {
         }
     }
     WindowSnap.gap = wasGap
+    // Undo never puts a window on a screen that's gone, and leaves one alone that can still be reached.
+    do {
+        let main = CGRect(x: 0, y: 25, width: 1000, height: 775), both = [CGRect(x: 0, y: 0, width: 1000, height: 800), CGRect(x: 1000, y: 0, width: 1920, height: 1080)]
+        let there = CGRect(x: 1200, y: 100, width: 600, height: 400), big = CGRect(x: 1000, y: 0, width: 1920, height: 1080), half = CGRect(x: 900, y: 100, width: 600, height: 400)
+        assert(WindowSnap.reachable(there, on: both, else: main) == there && WindowSnap.reachable(half, on: [both[0]], else: main) == half)
+        assert(WindowSnap.reachable(there, on: [both[0]], else: main) == CGRect(x: 200, y: 213, width: 600, height: 400))
+        assert(WindowSnap.reachable(big, on: [both[0]], else: main) == main)
+    }
     // Right Shift is read from the event, not counted.
     assert(rightShiftDown(CGEventFlags(rawValue: 0x20004)) && !rightShiftDown(CGEventFlags(rawValue: 0x20002)))
     // Trackpad edges can each do something else, or nothing.

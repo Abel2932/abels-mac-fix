@@ -202,6 +202,9 @@ final class AppAudio {
         reconcile()
     }
 
+    // Whether any app has its own volume or output.
+    private var hasSaved: Bool { Pref.d.dictionaryRepresentation().keys.contains { $0.hasPrefix("audio:") } }
+
     // ---- what's playing ----
     private func processObjects() -> [AudioObjectID] {
         ids(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyProcessObjectList)
@@ -234,9 +237,11 @@ final class AppAudio {
     // Apps playing sound now, plus any app with a saved setting that's running.
     func apps() -> [AudioApp] {
         var found: [String: (app: AudioApp, playing: Bool)] = [:]
+        let saved = hasSaved
         for object in processObjects() {
-            let (key, app) = owner(object)
             let playing = value(object, kAudioProcessPropertyIsRunningOutput, UInt32(0)) != 0
+            guard playing || saved else { continue }  // finding out which app it belongs to is the slow part
+            let (key, app) = owner(object)
             let entry = found[key] ?? (AudioApp(key: key, name: app?.localizedName ?? displayName(key), icon: app?.icon), false)
             found[key] = (entry.app, entry.playing || playing)
         }
@@ -266,7 +271,7 @@ final class AppAudio {
         watchSystemVolume()
         defer { syncOutputs() }
         // Nothing customised and nothing routed: no need to look at every app and device.
-        if routes.isEmpty && !Pref.d.dictionaryRepresentation().keys.contains(where: { $0.hasPrefix("audio:") }) { return }
+        if routes.isEmpty && !hasSaved { return }
         let defaultUID = string(defaultDeviceID(), kAudioDevicePropertyDeviceUID) ?? ""
         let available = Set(outputDevices().map(\.uid))
         var wanted: [AudioObjectID: (gain: Float, uid: String)] = [:]

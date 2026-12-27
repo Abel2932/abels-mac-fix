@@ -1,4 +1,5 @@
 import Foundation
+import IOKit
 
 // Stay awake, even with the lid closed, for a chosen time.
 // macOS only allows this system-wide (`pmset disablesleep`), which needs an admin password. A small root helper
@@ -52,9 +53,11 @@ enum StayAwake {
     }
 
     static var isOn: Bool {
-        // `pmset -g` lists "SleepDisabled 1" while sleep is turned off system-wide.
-        output("/usr/bin/pmset", ["-g"]).split(separator: "\n")
-            .contains { $0.contains("SleepDisabled") && $0.hasSuffix("1") }
+        // What `pmset -g` lists as "SleepDisabled", asked directly: starting pmset made the menu open late.
+        let root = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"))
+        defer { IOObjectRelease(root) }
+        return root != 0 && IORegistryEntryCreateCFProperty(root, "SleepDisabled" as CFString, kCFAllocatorDefault, 0)?
+            .takeRetainedValue() as? Bool == true
     }
 
     static func endDate(minutes: Int) -> Date { Date(timeIntervalSince1970: Double(Int(Date().timeIntervalSince1970) + minutes * 60)) }
@@ -135,17 +138,5 @@ enum StayAwake {
             DispatchQueue.main.async { done(ok) }
         }
         do { try p.run() } catch { done(false) }
-    }
-
-    private static func output(_ path: String, _ args: [String]) -> String {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: path)
-        p.arguments = args
-        let pipe = Pipe()
-        p.standardOutput = pipe
-        guard (try? p.run()) != nil else { return "" }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        return String(decoding: data, as: UTF8.self)
     }
 }

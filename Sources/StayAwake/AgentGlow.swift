@@ -97,7 +97,6 @@ final class AgentGlow {
 
     private func poll() {
         let now = Date()
-        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
         if changed(Self.attentionFile), let data = Self.read(Self.attentionFile) {
             let (body, pid) = Self.split(data)
             if let id = Self.attention(from: body) { waiting[id] = (now, pid.flatMap(Self.appPid)) }
@@ -111,6 +110,7 @@ final class AgentGlow {
             waiting[Self.sessionID(body)] = nil
             doneApp = pid.flatMap(Self.appPid)
             // No yellow when you're already looking at the app it finished in.
+            let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
             doneUntil = doneApp != nil && doneApp == front ? .distantPast : now.addingTimeInterval(Self.doneSeconds)
         } else if plainDone {
             // Agents connected for Stay Awake (Codex, Gemini CLI) only say "done".
@@ -118,7 +118,7 @@ final class AgentGlow {
             doneUntil = now.addingTimeInterval(Self.doneSeconds)
         }
         if changed(AgentHook.startFile) { doneUntil = .distantPast }   // a new task started
-        waiting = waiting.filter { now.timeIntervalSince($0.value.since) < Self.waitingTimeout }
+        if !waiting.isEmpty { waiting = waiting.filter { now.timeIntervalSince($0.value.since) < Self.waitingTimeout } }
         show(Self.state(waiting: !waiting.isEmpty, doneUntil: doneUntil, now: now))
     }
 

@@ -13,10 +13,9 @@ enum FinderCut {
     private static var ids: [UInt32] = []
     private static var registered = (cut: false, path: false)
     private static var cutCount = -1  // the clipboard's change count right after a cut, -1 when nothing is cut
-    private static var observer: NSObjectProtocol?
 
     static func start() {
-        observer = NSWorkspace.shared.notificationCenter.addObserver(
+        NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { _ in update() }
         update()
     }

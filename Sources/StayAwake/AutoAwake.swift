@@ -1,7 +1,6 @@
 import AppKit
 import Combine
 import Darwin
-import IOKit.pwr_mgt
 
 // Stay awake while chosen apps are running (e.g. a long build or a coding agent), and let the Mac sleep once their
 // task is done. "Done" comes from a coding agent itself (a hook that runs when it finishes) or, for any other app,
@@ -115,7 +114,7 @@ final class AutoAwake: ObservableObject {
     }
 
     private func runningChosen() -> [NSRunningApplication] {
-        NSWorkspace.shared.runningApplications.filter { app in app.bundleIdentifier.map(apps.contains) ?? false }
+        apps.isEmpty ? [] : NSWorkspace.shared.runningApplications.filter { app in app.bundleIdentifier.map(apps.contains) ?? false }
     }
 
     private func sample() {
@@ -315,8 +314,11 @@ enum AgentHook: String, CaseIterable, Hashable {
     static let startFile = NSHomeDirectory() + "/Library/Caches/com.trackpadzones.task-start"
     static let doneFile = NSHomeDirectory() + "/Library/Caches/com.trackpadzones.task-done"
 
+    // Asked every second, so it reads only the date and not everything else about the file.
     static func modified(_ path: String) -> Date {
-        ((try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date) ?? .distantPast
+        var s = stat()
+        guard stat(path, &s) == 0 else { return .distantPast }
+        return Date(timeIntervalSince1970: Double(s.st_mtimespec.tv_sec) + Double(s.st_mtimespec.tv_nsec) / 1e9)
     }
 
     // The tool's Mac app icon if that app is installed, otherwise a Terminal symbol (these are command-line tools).
