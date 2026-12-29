@@ -410,7 +410,7 @@ if CommandLine.arguments.contains("--test") {
     assert(Updater.isNewer("1.2.10", than: "1.2.9") && Updater.isNewer("2.0.0", than: "1.9.9"))
     assert(!Updater.isNewer("1.2.2", than: "1.2.2") && !Updater.isNewer("1.2.1", than: "1.2.2"))
     assert(!Updater.verify(zip: Data("zip".utf8), signature: Data(repeating: 1, count: 64), version: "9.9.9"))
-    // screen glow: which agent messages need you, and red beats yellow
+    // screen glow: which agent messages need you, and yellow beats green
     let msg = { (o: [String: Any]) in try! JSONSerialization.data(withJSONObject: o) }
     assert(AgentGlow.attention(from: msg(["session_id": "s1", "notification_type": "permission_prompt", "message": "Claude needs your permission to use Bash"])) == "s1")
     assert(AgentGlow.attention(from: msg(["session_id": "s1", "hook_event_name": "PreToolUse", "tool_name": "AskUserQuestion"])) == "s1")
@@ -551,6 +551,7 @@ AgentGlow.shared.start()
 Updater.shared.start()
 VolumeMemory.start()
 LidBluetooth.start()
+MicLight.start()
 HoldToQuit.start()
 #if DEV
 Dev.start()

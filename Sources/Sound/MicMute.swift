@@ -3,10 +3,10 @@ import CoreAudio
 import AudioToolbox
 
 // Right Option + M mutes and unmutes all of the Mac's microphones, for every app.
-// Off until switched on in the menu. Like OneHandTiling it uses an event tap that can drop events, so the M
+// On unless switched off in Settings. Like OneHandTiling it uses an event tap that can drop events, so the M
 // doesn't also type µ; it drops only that one combination and only exists while the switch is on.
 enum MicMute {
-    static var enabled = Pref.bool("micMute", default: false) {
+    static var enabled = Pref.bool("micMute", default: true) {
         didSet { Pref.set(enabled, "micMute"); if !enabled, isMuted() { _ = setMuted(false) }; apply() }
     }
     private static var tap: CFMachPort?
@@ -72,6 +72,22 @@ enum MicMute {
     // different mic than the system default (e.g. the built-in mic while headphones are the default).
     private static var muteAddr = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyMute,
         mScope: kAudioObjectPropertyScopeInput, mElement: kAudioObjectPropertyElementMain)
+
+    // Calls back on the main thread when a mic is muted or unmuted, by any app, or when one is connected or removed.
+    static func watch(_ changed: @escaping () -> Void) {
+        var watched: Set<AudioObjectID> = []
+        func watchMics() {
+            let now = Set(mics())
+            for id in now.subtracting(watched) {
+                AudioObjectAddPropertyListenerBlock(id, &muteAddr, .main) { _, _ in changed() }
+            }
+            watched = now
+        }
+        var devices = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices,
+            mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &devices, .main) { _, _ in watchMics(); changed() }
+        watchMics()
+    }
 
     private static func mics() -> [AudioObjectID] {
         let sys = AudioObjectID(kAudioObjectSystemObject)

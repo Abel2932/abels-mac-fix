@@ -2,8 +2,8 @@ import AppKit
 import Darwin
 import QuartzCore
 
-// A glow around the edges of every screen for coding agents: red and pulsing while one waits for you (a permission
-// prompt or a question), yellow for 2 minutes after one finishes a task. It only draws on top of the screen, in a
+// A glow around the edges of every screen for coding agents: yellow and pulsing while one waits for you (a permission
+// prompt or a question), green for 2 minutes after one finishes a task. It only draws on top of the screen, in a
 // window that clicks pass through; it never reads what's on the screen.
 //
 // The signals come from hooks in the agent's own settings (see AgentHook): each writes a small file in Caches, and
@@ -109,7 +109,7 @@ final class AgentGlow {
             let (body, pid) = Self.split(data)
             waiting[Self.sessionID(body)] = nil
             doneApp = pid.flatMap(Self.appPid)
-            // No yellow when you're already looking at the app it finished in.
+            // No green when you're already looking at the app it finished in.
             let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
             doneUntil = doneApp != nil && doneApp == front ? .distantPast : now.addingTimeInterval(Self.doneSeconds)
         } else if plainDone {
@@ -158,7 +158,7 @@ final class AgentGlow {
     }
 
     // The session that needs you, from an agent's hook message, or nil when the message isn't one that needs you
-    // now (e.g. "waiting for your input" after a finished task, which the yellow glow already shows).
+    // now (e.g. "waiting for your input" after a finished task, which the green glow already shows).
     static func attention(from data: Data) -> String? {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         let type = json["notification_type"] as? String ?? ""
@@ -188,9 +188,14 @@ final class AgentGlow {
         windows.forEach { $0.orderOut(nil) }
         windows = []
         guard state != .off else { return }
-        let color: NSColor = state == .waiting ? NSColor(srgbRed: 1, green: 0.16, blue: 0.12, alpha: 1)
-                                               : NSColor(srgbRed: 1, green: 0.78, blue: 0.1, alpha: 1)
-        for screen in NSScreen.screens {
+        let color: NSColor = state == .waiting ? NSColor(srgbRed: 1, green: 0.78, blue: 0.1, alpha: 1)
+                                               : NSColor(srgbRed: 0.12, green: 0.85, blue: 0.35, alpha: 1)
+        windows = Self.edges(color, pulse: state == .waiting)
+    }
+
+    // One see-through window per screen, faded in, with the glow along its edges.
+    static func edges(_ color: NSColor, pulse: Bool, reach: CGFloat = 1) -> [NSWindow] {
+        NSScreen.screens.map { screen in
             let w = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
             w.level = .screenSaver
             w.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
@@ -200,12 +205,12 @@ final class AgentGlow {
             w.hasShadow = false
             w.isReleasedWhenClosed = false
             w.contentView = GlowView(frame: NSRect(origin: .zero, size: screen.frame.size), color: color,
-                                     pulse: state == .waiting, scale: screen.backingScaleFactor)
+                                     pulse: pulse, reach: reach, scale: screen.backingScaleFactor)
             w.setFrame(screen.frame, display: false)
             w.alphaValue = 0
             w.orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { ctx in ctx.duration = 0.4; w.animator().alphaValue = 1 }
-            windows.append(w)
+            return w
         }
     }
 }
@@ -214,7 +219,7 @@ final class AgentGlow {
 // drawn just outside the screen, so there's no hard line anywhere. The pulse runs in the system's animation
 // server, so it costs this app nothing while it shows.
 private final class GlowView: NSView {
-    init(frame: NSRect, color: NSColor, pulse: Bool, scale: CGFloat) {
+    init(frame: NSRect, color: NSColor, pulse: Bool, reach: CGFloat, scale: CGFloat) {
         super.init(frame: frame)
         wantsLayer = true
         let root = CALayer()
@@ -230,7 +235,7 @@ private final class GlowView: NSView {
             edge.strokeColor = color.cgColor
             edge.lineWidth = band
             edge.shadowColor = color.cgColor
-            edge.shadowRadius = radius
+            edge.shadowRadius = radius * reach
             edge.shadowOpacity = opacity
             edge.shadowOffset = .zero
             edge.shouldRasterize = true          // drawn once, then only faded

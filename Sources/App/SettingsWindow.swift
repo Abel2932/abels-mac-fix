@@ -220,7 +220,8 @@ struct SettingsView: View {
             }
             Toggle("Remember the volume of each output", isOn: model.bind({ VolumeMemory.enabled }, { VolumeMemory.enabled = $0 }))
             Toggle("Mute the microphone with Right ⌥ M", isOn: model.bind({ MicMute.enabled }, { MicMute.enabled = $0 }))
-        } footer: { note("Muting covers every microphone and every app. The menu-bar icon turns into a crossed-out microphone.") }
+            Toggle("Blink the Caps Lock light and show a red edge while muted", isOn: model.bind({ MicLight.enabled }, { MicLight.enabled = $0 }))
+        } footer: { note("Muting covers every microphone and every app. The menu-bar icon turns into a crossed-out microphone. The blinking pauses while you type a password, and the red edge can show up when you share your whole screen.") }
         Section {
             Toggle("Turn Bluetooth off when the lid is closed", isOn: model.bind({ LidBluetooth.enabled }, { LidBluetooth.enabled = $0 }))
         } footer: { note("Bluetooth comes back when you open the lid.") }
@@ -260,7 +261,7 @@ struct SettingsView: View {
         }
         Section {
             Toggle("Glow around the screen", isOn: model.bind({ AgentGlow.enabled }, { AgentGlow.enabled = $0 }))
-        } header: { Text("Coding Agents") } footer: { note("Red when an agent needs you, yellow when it's done. Turning it on adds hooks to Claude Code's settings.") }
+        } header: { Text("Coding Agents") } footer: { note("Yellow when an agent needs you, green when it's done. Turning it on adds hooks to Claude Code's settings.") }
     }
 
     // ---- pieces ----

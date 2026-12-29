@@ -53,7 +53,8 @@ for finer steps.
 | **Volume per output** | Remembers your volume for speakers and each pair of headphones | On |
 | **Clipboard history** | **Option + Command + C**: type to search, Return to paste, **Command + P** to pin. Passwords skipped | On |
 | **Finder cut and paste** | **Command + X**, then **Command + V** moves files. **Option + Command + P** copies a file's path | On |
-| **Mic mute** | In the menu, or with **Right Option + M** once that's on in Settings: mutes every microphone for every app (Right Option + M then no longer types µ) | Off |
+| **Mic mute** | In the menu, or with **Right Option + M**: mutes every microphone for every app (Right Option + M then no longer types µ) | On |
+| **Muted warning** | While the mic is muted, the Caps Lock light blinks and the screen gets a thin red edge. Caps Lock itself doesn't change. The blinking pauses while you type a password, and the red edge can show up when you share your whole screen | On |
 | **Drag to switch apps** | While dragging a file, rest it on a window or Dock icon and that app comes to the front. The Dock restarts once when you switch it | Off |
 | **Mouse** | Smooth scrolling, back / forward on the side buttons, reverse only the mouse wheel, Shift + scroll fix for games | Side buttons and game fix on |
 | **Dock** | Click the active app's Dock icon to hide it; instant Dock popup | Off |
@@ -66,7 +67,7 @@ for finer steps.
   It asks for your password once per start, stops at 20% battery, and shouldn't be used in a bag.
 - **Until a task is done** *(Settings → Stay Awake)*: pick apps like Terminal, or connect Claude Code, Codex or
   Gemini CLI. The Mac stays awake while they work, then keeps awake, sleeps, or sleeps right away, as you choose.
-- **Screen glow** *(off)*: the screen edges glow red when Claude Code needs you and yellow when an agent finishes.
+- **Screen glow** *(off)*: the screen edges glow yellow when Claude Code needs you and green when an agent finishes.
 
 ## Install
 
@@ -92,7 +93,7 @@ curl -fsSL https://raw.githubusercontent.com/Abel2932/abels-mac-fix/main/install
 Turn on **Abel's Mac Fix** in **System Settings → Privacy & Security** under:
 - **Accessibility**: the sliders, moving windows, the mouse fixes and pasting from the clipboard history. Shortcuts only watch their own keys, never
   what you type.
-- **Input Monitoring**: the Option + Right Shift shortcut.
+- **Input Monitoring**: the Option + Right Shift shortcut and the blinking Caps Lock light.
 - **System Audio Recording** (asked the first time you change an app's volume): to turn that app up or down.
   Nothing is recorded.
 - **Bluetooth** (only for the lid-closed switch): to turn Bluetooth off and on.
@@ -130,7 +131,7 @@ Trash. Turn off Drag to Switch Apps and the screen glow first, so the Dock and C
 | `Sources/Trackpad` | What each edge does, skipping in what's playing |
 | `Sources/Windows` | Tiling, snapping, one-handed tiling, drag to switch apps, the Dock, Hold ⌘Q |
 | `Sources/Finder` | Cut and paste, copying a file's path |
-| `Sources/Sound` | Volume per app and per output, mic mute, Bluetooth with the lid closed |
+| `Sources/Sound` | Volume per app and per output, mic mute, the muted warning, Bluetooth with the lid closed |
 | `Sources/Mouse` | Smooth scrolling, side buttons, reverse scrolling, the game fix |
 | `Sources/Clipboard` | Clipboard history |
 | `Sources/StayAwake` | Stay awake, waiting for tasks and coding agents, the screen glow |
