@@ -84,9 +84,9 @@ Or install with one Terminal command, which skips that warning:
 curl -fsSL https://raw.githubusercontent.com/Abel2932/abels-mac-fix/main/install.sh | sh
 ```
 
-**Virus check:** version 1.6.0 was scanned on VirusTotal and [none of the 64 engines flagged it](https://www.virustotal.com/gui/file/e5ab420cbedd1ba4556e6ec768fd4016f41e445c5e4dee03487d279258ccdef9).
+**Virus check:** version 2.1.2 was scanned on VirusTotal and [none of the 66 engines flagged it](https://www.virustotal.com/gui/file/c27516b6c887b348a0aa7d74b2ac5128f679f0cd0601cbd418bb15e6f2063542).
 
-![VirusTotal: 0 of 64 security vendors flagged Abel's Mac Fix 1.6.0](images/virustotal-1.6.0.png)
+<img src="images/virustotal-2.1.2.png" width="480" alt="VirusTotal: 0 of 66 security vendors flagged Abel's Mac Fix 2.1.2">
 
 ### Permissions
 
